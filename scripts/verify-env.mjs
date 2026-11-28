@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
+import { EVIDENCE_ROOT_DEFAULT, EVIDENCE_ROOT_ENV, isUnderDriveD } from './e2e-evidence.mjs';
 
 function commandVersion(command, args) {
   const result = spawnSync(command, args, {
@@ -38,6 +39,8 @@ const lines = Object.entries(checks).map(
 );
 const nativeSmoke = androidSdk && javaMajor === 17 && msbuild && dotnet && pwsh;
 lines.push(`nativeSmoke: ${nativeSmoke ? 'ready' : 'blocked'}`);
+const evidenceRoot = process.env[EVIDENCE_ROOT_ENV] ?? EVIDENCE_ROOT_DEFAULT;
+lines.push(`evidenceRoot: ${isUnderDriveD(evidenceRoot) ? 'ok' : 'missing'}`);
 
 console.log(lines.join('\n'));
 process.exitCode = checks.node ? 0 : 1;

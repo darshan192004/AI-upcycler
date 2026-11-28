@@ -343,14 +343,20 @@ Reference plan: `tasks/plan.md`. Spec:
 
 ## Phase 4: Parity and Evidence
 
-- [ ] Task 16: Two-device E2E runbook and evidence collector
+- [x] Task 16: Two-device E2E runbook and evidence collector
   - **Description:** Write the exact Windows→Android and Android→Windows
     acceptance procedure and a script that checks required evidence files.
   - **Acceptance:**
-    - [ ] Runbook covers QR, OTP, chat sharding, cloud image, and unpair.
-    - [ ] Evidence paths are all under `D:`.
-    - [ ] Dry run reports missing evidence clearly.
-  - **Verification:** `npm run verify:e2e-manual`
+    - [x] Runbook covers QR, OTP, chat sharding, cloud image, and unpair.
+    - [x] Evidence paths are all under `D:` (enforced; off-`D:` root is
+      rejected without a filesystem probe).
+    - [x] Dry run reports missing evidence clearly (DRY RUN header, all six
+      ids + full paths, `MISSING EVIDENCE (6)`).
+  - **Verification:** `pnpm verify:e2e-manual -- --dry-run` (exit 0, clear
+    missing list), `pnpm verify:e2e-manual` (exit 1 as expected — no real
+    evidence on this host), `node --test scripts/verify-e2e-manual.test.mjs`
+    (7/7), `pnpm test` (207/207), typecheck/lint 0, secret scan 0 hits. Manual
+    two-device run blocked: no APK/MSIX; all six evidence files absent.
   - **Dependencies:** Tasks 13, 15
   - **Files likely touched:**
     - `docs/runbooks/two-device-e2e.md`

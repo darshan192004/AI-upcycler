@@ -1,15 +1,26 @@
-const checklist = [
-  'Windows master shows QR and Android worker joins by scan.',
-  'Windows desktop worker joins Android master by OTP.',
-  'GGUF split plan lists contributing devices.',
-  'Chat/vision reply streams with contributor badges.',
-  'Master generates one cloud image.',
-  'Unpair revokes worker access.',
-  'Evidence is stored under D: only.',
-];
+import { existsSync } from 'node:fs';
+import process from 'node:process';
+import {
+  EVIDENCE_ROOT_DEFAULT,
+  EVIDENCE_ROOT_ENV,
+  collectEvidence,
+  formatEvidenceReport,
+  missingEvidence,
+} from './e2e-evidence.mjs';
 
-console.log('Two-device E2E acceptance checklist');
-for (const item of checklist) {
-  console.log(`- [ ] ${item}`);
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const rootIndex = args.indexOf('--root');
+const root =
+  (rootIndex >= 0 ? args[rootIndex + 1] : undefined) ??
+  process.env[EVIDENCE_ROOT_ENV] ??
+  EVIDENCE_ROOT_DEFAULT;
+
+const report = collectEvidence(root, (path) => existsSync(path));
+console.log(formatEvidenceReport(report, { dryRun }));
+
+// A dry run is a preview: it reports missing evidence but is never a gate.
+// A normal run fails when evidence is absent or the root is not on D:.
+if (!dryRun && (!report.onDriveD || missingEvidence(report).length > 0)) {
+  process.exitCode = 1;
 }
-console.log('Full runbook: docs/runbooks/two-device-e2e.md (added in Task 16).');
