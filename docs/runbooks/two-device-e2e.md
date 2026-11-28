@@ -29,12 +29,15 @@ does no IO. The wire seams now exist in `lanJoin.ts`: `createLanJoinHandler`
 maps a body to a status/body, and `createFetchJoinTransport` posts to the
 master's `/join` path. Seven tests in `lanJoin.test.ts` cover a real loopback
 HTTP round trip, including a master OTP parsed by the desktop worker and
-redeemed over the wire. Two gaps remain: the screens are still not wired into
-`App.tsx` (it shows a role toggle only), and neither RN app mounts a platform
-listener for `createLanJoinHandler`. The QR is a selectable JSON payload rather
-than a rendered bitmap. Directions A and B below are therefore the *target*
-procedure for a provisioned host: expose the master screen from `App.tsx` and
-mount a listener on the handler before executing them.
+redeemed over the wire. Both apps' `App.tsx` now expose the master and worker
+screens through explicitly labelled local demo adapters, so the UI is reachable
+without a device; those adapters are not a runtime, a LAN listener, a real chunk
+source, a keystore bridge, or device evidence. One gap remains: neither RN app
+mounts a platform listener for `createLanJoinHandler`, so pairing still cannot
+succeed with real devices, and the QR is a selectable JSON payload rather than a
+rendered bitmap. Directions A and B below are therefore the *target* procedure
+for a provisioned host: mount a listener on the handler and replace the local
+adapters with real implementations before executing them.
 
 ## Evidence location and rules
 
