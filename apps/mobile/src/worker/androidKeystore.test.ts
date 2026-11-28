@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { createAndroidKeystore, type AndroidKeystoreBridge } from './androidKeystore';
 import { CREDENTIAL_KEY, storeCredential, type PairingCredential } from './credentialStorage';
 

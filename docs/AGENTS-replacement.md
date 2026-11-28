@@ -121,7 +121,10 @@ and unpair revoke; it is wiring evidence, not device or LAN evidence.
 worker runtimes: it asserts disjoint half-open layer ranges, per-worker
 placement of only its own layers, incremental delivery of a token from each
 device, contributor badges, and unload on both. Those are contract checks, not
-real GGUF inference.
+real GGUF inference. The mobile app has its own Jest runner: the preset's
+`transformIgnorePatterns` is overridden for pnpm's nested layout so its ESM
+setup file is transformed, and the mobile tests use global `describe`/`expect`/
+`it` so they run under both Jest and the root Vitest config.
 
 ## Commands
 
@@ -161,7 +164,7 @@ parity without the full role-reversal evidence.
 | 6 | Master generates one image through a configured cloud provider | `packages/cloud-images/src/provider.test.ts`, `secretStore.test.ts`, `packages/ui/src/imagesState.test.ts` | `05-cloud-image.png` | **Blocked** — key-free local placeholder only; no real key/keystore bridge |
 | 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; redemption in `masterJoin.test.ts` and `masterJoinEndpoint.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no platform join listener mounted, no builds |
 | 8 | Unpair/revoke removes a worker and invalidates its token | `packages/engine-client/src/pairingSession.ts` (`revokeSession`, `consumePairingSession` replay rejection) and its test, `masterJoin.test.ts` (replay from a different device id), `deviceState.test.ts` | `06-unpair-revoke.png` | **Blocked** — no device, no screenshot |
-| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 29 files / 262 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked and RN Jest preset fails here |
+| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 29 files / 262 tests; `pnpm --filter @ai-upcycler/mobile exec jest --runInBand` = 8 suites / 60 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates and RN Jest pass; `pnpm android`/`pnpm windows` still blocked |
 | 10 | Two-device E2E evidence under `D:` with screenshots/logs | `scripts/e2e-evidence.mjs`, `scripts/verify-e2e-manual.test.mjs` (7/7), dry run lists all six captures | Six PNGs in `D:\ai-upcycler-target\evidence` | **Blocked** — normal gate exits 1 with 6 missing |
 
 Conclusion: **v1 is not complete and parity is not claimed.** Every criterion

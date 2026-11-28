@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { parseChatChunk, type PlacementPlan } from '@ai-upcycler/protocol';
 import {
   createLocalDemoChunks,

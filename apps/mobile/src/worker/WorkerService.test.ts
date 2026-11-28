@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { MockNativeEngine } from '@ai-upcycler/native-engine';
 import type { ChatChunk, WorkerHeartbeat } from '@ai-upcycler/protocol';
 import { WorkerService, type WorkerDeviceInfo, type WorkerMasterTransport } from './WorkerService';

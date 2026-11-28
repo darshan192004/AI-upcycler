@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { CREDENTIAL_KEY, createInMemorySecureStore, type SecureStore } from './credentialStorage';
 import {
   buildWorkerHeartbeat,
