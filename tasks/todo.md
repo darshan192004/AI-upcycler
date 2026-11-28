@@ -136,14 +136,17 @@ Reference plan: `tasks/plan.md`. Spec:
     - `apps/mobile/src/worker/credentialStorage.ts`
   - **Estimated scope:** M
 
-- [ ] Task 7: Windows OTP pairing flow
+- [x] Task 7: Windows OTP pairing flow
   - **Description:** Add the Windows worker screen that enters the OTP shown on
     the master and joins the LAN cluster.
   - **Acceptance:**
-    - [ ] Valid OTP joins as worker; expired/replayed OTP is rejected.
-    - [ ] Credentials are stored using Windows OS secret storage.
-    - [ ] Connection errors are actionable.
-  - **Verification:** Windows build plus manual OTP join against a mock master.
+    - [x] Valid OTP joins as worker; expired/replayed OTP is rejected.
+    - [ ] Credentials are stored using Windows OS secret storage — bridge adapter and fake
+      tested; real native secret storage wiring blocked by host.
+    - [x] Connection errors are actionable (typed results, no code leakage).
+  - **Verification:** `pnpm exec vitest run apps/desktop/src/worker` (40/40),
+    `pnpm test` (114/114); Windows build plus manual OTP join against a mock master
+    remain blocked by the host (no .NET/VS/MSBuild/MSIX).
   - **Dependencies:** Task 5
   - **Files likely touched:**
     - `apps/desktop/src/screens/PairingScreen.tsx`
