@@ -53,9 +53,14 @@ then calls `consumePairingSession` and registers the worker in one immutable
 state transition. All failure codes and messages are token-free. A stateful
 seam, `createMasterJoinEndpoint` in `masterJoinEndpoint.ts`, owns the cluster
 state and commits it only when `handleMasterJoin` succeeds; it performs no IO
-and opens no socket. No network join listener or HTTP transport calls the
-endpoint yet, and the displayed QR is a selectable JSON payload, not a rendered
-bitmap.
+and opens no socket. `lanJoin.ts` adds the two wire seams: `createLanJoinHandler`
+maps an HTTP body to a status/body without touching a socket, and
+`createFetchJoinTransport` POSTs a pairing code to the master's `/join` path
+with fixed, token-free errors. `lanJoin.test.ts` proves the full round trip over
+a real loopback HTTP server (7 tests, including a master OTP payload parsed by
+the desktop worker and redeemed over the wire). No platform listener is mounted
+in either RN app yet, and the displayed QR is a selectable JSON payload, not a
+rendered bitmap.
 Neither pairing surface is an internet listener. Do not publish it through a
 proxy, tunnel, or firewall rule.
 
@@ -138,13 +143,13 @@ parity without the full role-reversal evidence.
 |---|---|---|---|---|
 | 1 | Windows laptop starts as master and shows a QR for mobile pairing | `packages/engine-client/src/masterPairing.test.ts` (LAN-only QR payload accepted by `parseScannedQr`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/desktop/src/screens/MasterScreen.tsx`. The QR is a selectable JSON payload, not a rendered bitmap. | `01-qr-pairing.png` | **Blocked** — no MSIX, no screenshot, screens not wired into `App.tsx` |
 | 2 | Android scans QR and appears with name, RAM and bandwidth estimates | `packages/engine-client/src/deviceState.test.ts`, `apps/mobile/src/worker/WorkerJoin.test.ts`, `packages/ui/src/DeviceList.tsx` | `01-qr-pairing.png` | **Blocked** — no APK, no screenshot |
-| 3 | Windows desktop worker pairs by unique OTP shown on master | `packages/engine-client/src/masterPairing.test.ts` (OTP payload accepted by `parseOtpPayload`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/mobile/src/screens/MasterScreen.tsx`; redemption is the pure `handleMasterJoin` in `masterJoin.test.ts`, wired to the state-owning `createMasterJoinEndpoint` in `masterJoinEndpoint.test.ts` (master OTP payload → desktop parser → endpoint redemption interop). | `02-otp-pairing.png` | **Blocked** — no network join listener, no MSIX/APK, no screenshot |
+| 3 | Windows desktop worker pairs by unique OTP shown on master | `packages/engine-client/src/masterPairing.test.ts` (OTP payload accepted by `parseOtpPayload`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/mobile/src/screens/MasterScreen.tsx`; redemption is the pure `handleMasterJoin` in `masterJoin.test.ts`, wired to the state-owning `createMasterJoinEndpoint` in `masterJoinEndpoint.test.ts` (master OTP payload → desktop parser → endpoint redemption interop). | `02-otp-pairing.png` | **Blocked** — no platform join listener mounted, no MSIX/APK, no screenshot |
 | 4 | Master loads a GGUF it owns and shows a split plan | `packages/layer-planner/src/plan.test.ts`, `packages/engine-client/src/modelCatalog.test.ts`, `apps/*/src/screens/ModelsScreen.tsx` | `03-split-plan.png` | **Blocked** — no native build, no real GGUF load |
 | 5 | Chat/vision streams tokens and UI shows contributors | `packages/engine-client/src/generation.test.ts`, `packages/ui/src/ChatScreen.tsx`, `apps/*/src/screens/ChatScreen.tsx` | `04-chat-stream.png` | **Blocked** — no real chunk source or device stream |
 | 6 | Master generates one image through a configured cloud provider | `packages/cloud-images/src/provider.test.ts`, `secretStore.test.ts`, `packages/ui/src/imagesState.test.ts` | `05-cloud-image.png` | **Blocked** — synthetic mock only; no real key/keystore bridge |
-| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; redemption in `masterJoin.test.ts` and `masterJoinEndpoint.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no network join listener, no builds |
+| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; redemption in `masterJoin.test.ts` and `masterJoinEndpoint.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no platform join listener mounted, no builds |
 | 8 | Unpair/revoke removes a worker and invalidates its token | `packages/engine-client/src/pairingSession.ts` (`revokeSession`, `consumePairingSession` replay rejection) and its test, `masterJoin.test.ts` (replay from a different device id), `deviceState.test.ts` | `06-unpair-revoke.png` | **Blocked** — no device, no screenshot |
-| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 24 files / 244 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked |
+| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 25 files / 251 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked |
 | 10 | Two-device E2E evidence under `D:` with screenshots/logs | `scripts/e2e-evidence.mjs`, `scripts/verify-e2e-manual.test.mjs` (7/7), dry run lists all six captures | Six PNGs in `D:\ai-upcycler-target\evidence` | **Blocked** — normal gate exits 1 with 6 missing |
 
 Conclusion: **v1 is not complete and parity is not claimed.** Every criterion

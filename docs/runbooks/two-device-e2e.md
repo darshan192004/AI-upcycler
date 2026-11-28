@@ -25,12 +25,16 @@ heartbeat, rejects a duplicate device before redeeming, calls
 10 tests). `createMasterJoinEndpoint` in `masterJoinEndpoint.ts` wraps that pure
 handler in a state-owning seam (4 more tests, including a master-OTP →
 desktop-parser → endpoint interop case); it commits state only on success and
-does no IO. Two gaps remain: the screens are still not wired into `App.tsx` (it
-shows a role toggle only), and no network join listener or HTTP transport calls
-the endpoint. The QR is a selectable JSON payload rather than a rendered
-bitmap. Directions A and B below are therefore the *target* procedure for a
-provisioned host: expose the master screen from `App.tsx` and wire a join
-listener to the handler before executing them.
+does no IO. The wire seams now exist in `lanJoin.ts`: `createLanJoinHandler`
+maps a body to a status/body, and `createFetchJoinTransport` posts to the
+master's `/join` path. Seven tests in `lanJoin.test.ts` cover a real loopback
+HTTP round trip, including a master OTP parsed by the desktop worker and
+redeemed over the wire. Two gaps remain: the screens are still not wired into
+`App.tsx` (it shows a role toggle only), and neither RN app mounts a platform
+listener for `createLanJoinHandler`. The QR is a selectable JSON payload rather
+than a rendered bitmap. Directions A and B below are therefore the *target*
+procedure for a provisioned host: expose the master screen from `App.tsx` and
+mount a listener on the handler before executing them.
 
 ## Evidence location and rules
 
