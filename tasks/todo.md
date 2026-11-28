@@ -76,14 +76,16 @@ Reference plan: `tasks/plan.md`. Spec:
     - `packages/protocol/src/schemas.test.ts`
   - **Estimated scope:** M
 
-- [ ] Task 4: Build and test layer-planner logic
+- [x] Task 4: Build and test layer-planner logic
   - **Description:** Implement the pure RAM/bandwidth placement planner used by
     the master when loading a GGUF model.
   - **Acceptance:**
-    - [ ] Plan respects device capacity and sums to requested model size.
-    - [ ] Faster devices receive more weight; insufficient capacity errors clearly.
-    - [ ] Output is deterministic for identical inputs.
-  - **Verification:** `npm test -- --grep layer-planner`; coverage >=80% for package.
+    - [x] Plan respects device capacity and sums to requested model size.
+    - [x] Faster devices receive more weight; insufficient capacity errors clearly.
+    - [x] Output is deterministic for identical inputs.
+  - **Verification:** `pnpm exec vitest run packages/layer-planner` (8/8),
+    `pnpm test` (25/25); coverage >=80% unmeasured — `@vitest/coverage-v8` not
+    installed (no new dependency added).
   - **Dependencies:** Task 3
   - **Files likely touched:**
     - `packages/layer-planner/src/plan.ts`
