@@ -22,9 +22,12 @@ accepted by the worker parsers. Redemption is now a tested pure handler:
 `handleMasterJoin` in `packages/engine-client/src/masterJoin.ts` validates the
 heartbeat, rejects a duplicate device before redeeming, calls
 `consumePairingSession`, and registers the worker atomically (`masterJoin.test.ts`,
-10 tests). Two gaps remain: the screens are still not wired into `App.tsx` (it
+10 tests). `createMasterJoinEndpoint` in `masterJoinEndpoint.ts` wraps that pure
+handler in a state-owning seam (4 more tests, including a master-OTP →
+desktop-parser → endpoint interop case); it commits state only on success and
+does no IO. Two gaps remain: the screens are still not wired into `App.tsx` (it
 shows a role toggle only), and no network join listener or HTTP transport calls
-`handleMasterJoin`. The QR is a selectable JSON payload rather than a rendered
+the endpoint. The QR is a selectable JSON payload rather than a rendered
 bitmap. Directions A and B below are therefore the *target* procedure for a
 provisioned host: expose the master screen from `App.tsx` and wire a join
 listener to the handler before executing them.
