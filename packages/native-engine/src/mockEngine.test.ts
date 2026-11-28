@@ -6,9 +6,10 @@ const now = new Date('2026-11-28T12:00:00.000Z');
 const plan = {
   modelId: 'gemma-3-4b-q4',
   totalLayers: 8,
+  // Layer ranges are half-open, matching the planner: [start, end).
   assignments: [
-    { deviceId: 'phone-1', startLayer: 0, endLayer: 3, bytes: 100 },
-    { deviceId: 'desktop-1', startLayer: 4, endLayer: 7, bytes: 200 },
+    { deviceId: 'phone-1', startLayer: 0, endLayer: 4, bytes: 100 },
+    { deviceId: 'desktop-1', startLayer: 4, endLayer: 8, bytes: 200 },
   ],
 };
 
@@ -58,6 +59,17 @@ describe('mock native engine', () => {
       observedAt: now.toISOString(),
     });
     expect(output.requestId).toBe('r2');
+  });
+
+  it('counts half-open layer ranges without an off-by-one', async () => {
+    const engine = new MockNativeEngine();
+    await engine.placeLayers({
+      modelId: 'gemma-3-4b-q4',
+      totalLayers: 2,
+      assignments: [{ deviceId: 'phone-1', startLayer: 0, endLayer: 2, bytes: 100 }],
+    });
+
+    expect(await engine.telemetry(now)).toMatchObject({ assignedLayers: 2, ramBytes: 100 });
   });
 
   it('reports an unloaded engine without inventing a model or layer count', async () => {

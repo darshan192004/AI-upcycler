@@ -81,6 +81,10 @@ describe('receiveLayers', () => {
     expect(result.assignment).toEqual(plan.assignments[0]);
     expect(result.state.plan).toEqual(plan);
     expect(engine.commands.map((command) => command.kind)).toEqual(['load', 'placeLayers']);
+    expect(engine.commands[1]).toEqual({
+      kind: 'placeLayers',
+      plan: { ...plan, assignments: [plan.assignments[0]] },
+    });
   });
 
   it('rejects a plan with no assignment for this worker', async () => {
@@ -189,7 +193,7 @@ describe('reportWorkerTelemetry', () => {
       deviceId: 'worker-1',
       name: 'Synthetic Phone',
       role: 'worker',
-      ramBytes: 1000,
+      ramBytes: 500,
       bandwidthMbps: 100,
       observedAt: now.toISOString(),
     });

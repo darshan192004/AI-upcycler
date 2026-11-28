@@ -21,7 +21,7 @@ full ten-criterion evidence matrix is in that guide under "Success criteria —
 evidence matrix".
 
 Current replacement status: shared protocol/planner/generation/image logic is
-tested device-free (`pnpm test` 21 files / 207 tests; `pnpm typecheck`, `pnpm
+tested device-free (`pnpm test` 21 files / 213 tests; `pnpm typecheck`, `pnpm
 lint`, `pnpm build` exit 0). No debug APK or MSIX was produced here: the Android
 SDK/JDK 17 and MSBuild/.NET/Windows App SDK toolchains are absent. No two-device
 role-reversal run was performed, so all six manual evidence captures are

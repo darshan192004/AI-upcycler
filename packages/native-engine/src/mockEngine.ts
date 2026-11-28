@@ -27,8 +27,9 @@ export class MockNativeEngine implements NativeEngine {
   async placeLayers(plan: PlacementPlan): Promise<void> {
     this.commands.push({ kind: 'placeLayers', plan });
     this.modelId = plan.modelId;
+    // The planner emits half-open ranges: [startLayer, endLayer).
     this.assignedLayers = plan.assignments.reduce(
-      (total, assignment) => total + Math.max(0, assignment.endLayer - assignment.startLayer + 1),
+      (total, assignment) => total + Math.max(0, assignment.endLayer - assignment.startLayer),
       0,
     );
     this.ramBytes = plan.assignments.reduce((total, assignment) => total + assignment.bytes, 0);

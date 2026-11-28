@@ -15,6 +15,15 @@ procedure for a provisioned host; the evidence collector currently reports all
 six captures as missing here. Run `pnpm verify:e2e-manual -- --dry-run` to see
 that report. Do not mark the Phase 4 checkboxes complete from a dry run.
 
+There is a second, product-level gap: **no master-side QR/OTP generator or
+display is wired**. The pairing screens are worker-side join forms only, and
+`App.tsx` still shows a role toggle. The master-side `consumePairingSession`
+function verifies and consumes a token once, but no app join listener calls it.
+Directions A and B below are therefore the *target* procedure: the master
+QR/OTP generation step must be implemented (or supplied by a temporary test
+harness that creates a session with `createPairingSession`) before these
+steps can be executed on a provisioned host.
+
 ## Evidence location and rules
 
 Every local artifact goes under `D:` only. The default root is:
@@ -50,7 +59,8 @@ provisioned device.
 ## Direction A — Windows master, Android worker (QR)
 
 1. On Windows, start the app and choose **Master**.
-2. Open the pairing screen and display the QR. Capture:
+2. Generate and display the QR on the master (**not yet implemented**; use a
+   temporary harness calling `createPairingSession` for this proof). Capture:
    `01-qr-pairing.png`.
 3. On Android, choose **Worker**, scan the QR, and confirm the device appears in
    the Windows master's device list with role `worker`.
@@ -61,8 +71,9 @@ provisioned device.
 
 1. On Android, switch the role to **Master** (role reversal must start from
    either device).
-2. On Android, open the pairing screen and generate a **one-time code**. Show
-   it only on the device screen.
+2. On Android, generate a **one-time code** on the master (**not yet
+   implemented**; use a temporary harness calling `createPairingSession` for
+   this proof). Show it only on the device screen.
 3. On Windows, choose **Worker**, enter the OTP, and confirm the Android
    master's device list shows the Windows device with role `worker`.
 4. Capture `02-otp-pairing.png` showing the paired device list, **not** the raw

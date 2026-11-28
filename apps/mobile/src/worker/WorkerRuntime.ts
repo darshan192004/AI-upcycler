@@ -79,7 +79,8 @@ export async function receiveLayers(
 
   try {
     await engine.load(modelPath);
-    await engine.placeLayers(plan);
+    // A worker places only its own layers; the full plan is master-owned state.
+    await engine.placeLayers({ ...plan, assignments: [assignment] });
   } catch {
     return { ok: false, code: 'engine_failed', message: MESSAGES.engine_failed };
   }

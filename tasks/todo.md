@@ -231,9 +231,17 @@ Reference plan: `tasks/plan.md`. Spec:
     - [x] RAM/bandwidth telemetry reaches the master (injected transport; real
       LAN master blocked by host).
   - **Verification:** `pnpm exec vitest run apps/mobile/src/worker/WorkerRuntime.test.ts`
-    (10/10) and `WorkerService.test.ts` (2/2), `pnpm test` (171/171),
-    typecheck/lint 0. Real Android smoke test blocked: no Android SDK/JDK 17;
-    the Kotlin bridge is a compile-unverified skeleton.
+    (10/10) and `WorkerService.test.ts` (2/2), `pnpm test` (171/171 at the
+    time), typecheck/lint 0. Real Android smoke test blocked: no Android
+    SDK/JDK 17; the Kotlin bridge is a compile-unverified skeleton.
+  - **Boundary spike:** this task proves the TypeScript runtime contract with
+    an injected `NativeEngine`, not a running Android native adapter. The JNI
+    bridge in `packages/native-engine/android/.../LlamaEngineModule.kt`
+    declares external methods and has `System.loadLibrary` disabled; it does
+    not compile or load here. Device-level acceptance stays blocked until a
+    provisioned host builds the APK, loads the JNI library and runs the
+    worker against a real master. Do not read the checked box as native
+    runtime parity.
   - **Dependencies:** Task 9
   - **Files likely touched:**
     - `packages/native-engine/android/src/main/java/org/cluster/engine/LlamaEngineModule.kt`
@@ -252,9 +260,16 @@ Reference plan: `tasks/plan.md`. Spec:
     - [x] Windows worker reports telemetry to an Android master (injected master
       transport; real LAN join blocked by host).
   - **Verification:** `pnpm exec vitest run apps/desktop/src/worker/WorkerRuntime.test.ts`
-    (7/7) and `WorkerService.test.ts` (2/2), `pnpm test` (180/180),
-    typecheck/lint 0. Manual OTP join to Android master blocked: no MSIX/.NET/
-    Windows App SDK; C++ bridge is a compile-unverified skeleton.
+    (7/7) and `WorkerService.test.ts` (2/2), `pnpm test` (180/180 at the
+    time), typecheck/lint 0. Manual OTP join to Android master blocked: no
+    MSIX/.NET/Windows App SDK; C++ bridge is a compile-unverified skeleton.
+  - **Boundary spike:** this task proves the TypeScript runtime contract with
+    an injected `NativeEngine`, not a running Windows native adapter. The
+    `ai_core_*` functions in `packages/native-engine/windows/EngineBridge.cpp`
+    are unresolved declarations with no adapter build target here; it does not
+    compile or link. Device-level acceptance stays blocked until a provisioned
+    host builds the MSIX and joins a real master. Do not read the checked box
+    as native runtime parity.
   - **Dependencies:** Task 9
   - **Files likely touched:**
     - `packages/native-engine/windows/EngineBridge.cpp`
