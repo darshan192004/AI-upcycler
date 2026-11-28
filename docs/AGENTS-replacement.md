@@ -39,15 +39,19 @@ The intended flow (not yet executable on a device) is:
 5. Unpairing revokes that worker's session; a raw QR/OTP value is displayed
    once and is never stored, logged, or returned in an error.
 
-**Implementation boundary:** only the **worker side** of that flow is wired:
-the QR/OTP parsers, the join calls, and the worker screens. There is **no
-master-side QR/OTP generator or display** yet — `createPairingSession` is used
-only in tests, `MasterScreen` lists devices only, and `PairingScreen` is a
-worker-join screen in both apps. The authoritative master-side redemption is
-implemented as the pure `consumePairingSession` function in
-`packages/engine-client` (verify by hash, single-use consume, replay rejection),
-but no app join listener calls it. Neither pairing surface is an internet
-listener. Do not publish it through a proxy, tunnel, or firewall rule.
+**Implementation boundary:** the worker side is wired (QR/OTP parsers, join
+calls, worker screens), and master-side generation/display is now wired too:
+`MasterPairingPanel` calls `createMasterPairing` in both apps' `MasterScreen`.
+That helper validates a LAN-only endpoint, creates a hash-only session, and
+returns a one-time QR (`schema: 1`) or OTP (`schema: 2`) display value. The raw
+token appears only in that display value; cluster state receives only the
+`PairingRecord`, and generating a new code revokes the previous live code of
+the same kind. The authoritative master-side redemption is the pure
+`consumePairingSession` function in `packages/engine-client` (verify by hash,
+single-use consume, replay rejection), but no app join listener calls it and
+the displayed QR is a selectable JSON payload, not a rendered bitmap.
+Neither pairing surface is an internet listener. Do not publish it through a
+proxy, tunnel, or firewall rule.
 
 ## Model split and inference
 
@@ -92,9 +96,9 @@ listener. Do not publish it through a proxy, tunnel, or firewall rule.
 
 The screens exist in both apps but are **not wired into `App.tsx`** yet, and
 there is no real chunk source or keystore bridge on this host. `MasterScreen`
-only lists devices and `PairingScreen` is a **worker-side** join form; no screen
-generates or displays a master QR/OTP. Treat the shared packages as the tested
-boundary and the screens as isolated UI units.
+now generates and displays master QR/OTP payloads alongside the device list;
+`PairingScreen` remains a **worker-side** join form. Treat the shared packages
+as the tested boundary and the screens as isolated UI units.
 
 ## Commands
 
@@ -126,15 +130,15 @@ parity without the full role-reversal evidence.
 
 | # | Spec criterion | Code-level evidence on this branch | Authoritative device evidence | Status |
 |---|---|---|---|---|
-| 1 | Windows laptop starts as master and shows a QR for mobile pairing | Worker-side only: `packages/protocol/src/schemas.test.ts` (QR payload validation), `apps/mobile/src/worker/qrPayload.test.ts`, `apps/desktop/src/screens/PairingScreen.tsx`. Master QR generation/display is **not implemented**. | `01-qr-pairing.png` | **Blocked** — no master QR UI, no MSIX, no screenshot |
+| 1 | Windows laptop starts as master and shows a QR for mobile pairing | `packages/engine-client/src/masterPairing.test.ts` (LAN-only QR payload accepted by `parseScannedQr`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/desktop/src/screens/MasterScreen.tsx`. The QR is a selectable JSON payload, not a rendered bitmap. | `01-qr-pairing.png` | **Blocked** — no MSIX, no screenshot, screens not wired into `App.tsx` |
 | 2 | Android scans QR and appears with name, RAM and bandwidth estimates | `packages/engine-client/src/deviceState.test.ts`, `apps/mobile/src/worker/WorkerJoin.test.ts`, `packages/ui/src/DeviceList.tsx` | `01-qr-pairing.png` | **Blocked** — no APK, no screenshot |
-| 3 | Windows desktop worker pairs by unique OTP shown on master | Worker-side only: `apps/desktop/src/worker/otpPayload.test.ts`, `WorkerJoin.test.ts`; master-side redemption is `consumePairingSession` in `packages/engine-client/src/pairingSession.test.ts`. Master OTP generation/display is **not implemented**. | `02-otp-pairing.png` | **Blocked** — no master OTP UI or join listener, no MSIX, no screenshot |
+| 3 | Windows desktop worker pairs by unique OTP shown on master | `packages/engine-client/src/masterPairing.test.ts` (OTP payload accepted by `parseOtpPayload`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/mobile/src/screens/MasterScreen.tsx`; redemption is `consumePairingSession` in `pairingSession.test.ts`. | `02-otp-pairing.png` | **Blocked** — no join listener, no MSIX/APK, no screenshot |
 | 4 | Master loads a GGUF it owns and shows a split plan | `packages/layer-planner/src/plan.test.ts`, `packages/engine-client/src/modelCatalog.test.ts`, `apps/*/src/screens/ModelsScreen.tsx` | `03-split-plan.png` | **Blocked** — no native build, no real GGUF load |
 | 5 | Chat/vision streams tokens and UI shows contributors | `packages/engine-client/src/generation.test.ts`, `packages/ui/src/ChatScreen.tsx`, `apps/*/src/screens/ChatScreen.tsx` | `04-chat-stream.png` | **Blocked** — no real chunk source or device stream |
 | 6 | Master generates one image through a configured cloud provider | `packages/cloud-images/src/provider.test.ts`, `secretStore.test.ts`, `packages/ui/src/imagesState.test.ts` | `05-cloud-image.png` | **Blocked** — synthetic mock only; no real key/keystore bridge |
-| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `packages/engine-client/src/deviceState.test.ts`, both apps' master/worker screens (pairing is worker-side only) | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run and no master OTP UI |
+| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no join listener, no builds |
 | 8 | Unpair/revoke removes a worker and invalidates its token | `packages/engine-client/src/pairingSession.ts` (`revokeSession`, `consumePairingSession` replay rejection) and its test, `deviceState.test.ts` | `06-unpair-revoke.png` | **Blocked** — no device, no screenshot |
-| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 21 files / 213 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked |
+| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 22 files / 230 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked |
 | 10 | Two-device E2E evidence under `D:` with screenshots/logs | `scripts/e2e-evidence.mjs`, `scripts/verify-e2e-manual.test.mjs` (7/7), dry run lists all six captures | Six PNGs in `D:\ai-upcycler-target\evidence` | **Blocked** — normal gate exits 1 with 6 missing |
 
 Conclusion: **v1 is not complete and parity is not claimed.** Every criterion

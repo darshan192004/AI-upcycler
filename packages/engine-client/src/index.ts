@@ -1,4 +1,5 @@
 export * from './pairingSession';
+export * from './masterPairing';
 export * from './deviceState';
 export * from './modelCatalog';
 export * from './generation';
