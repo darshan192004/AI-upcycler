@@ -181,14 +181,16 @@ Reference plan: `tasks/plan.md`. Spec:
 
 ## Phase 2: Chat Layer Sharding
 
-- [ ] Task 9: Native engine boundary feasibility spike and mock
+- [x] Task 9: Native engine boundary feasibility spike and mock
   - **Description:** Prove the native contract for load, place layers, forward,
     unload, and telemetry; decide reuse vs rewrite of the Rust core engine.
   - **Acceptance:**
-    - [ ] ADR states reuse/replace decision with evidence.
-    - [ ] Mock engine emits layer placement commands in order.
-    - [ ] Android and Windows can load the native boundary library.
-  - **Verification:** `npm test -- --grep native-engine`; both app builds.
+    - [x] ADR states reuse/replace decision with evidence (ADR-0002).
+    - [x] Mock engine emits layer placement commands in order (6/6 focused tests).
+    - [ ] Android and Windows can load the native boundary library — blocked by
+      host (no Android SDK/JDK 17, no .NET/VS 2026/MSBuild).
+  - **Verification:** `pnpm exec vitest run packages/native-engine` (6/6),
+    `pnpm test` (143/143); both app builds blocked by the host.
   - **Dependencies:** Tasks 1, 2
   - **Files likely touched:**
     - `packages/native-engine/src/types.ts`
