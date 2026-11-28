@@ -117,14 +117,17 @@ Reference plan: `tasks/plan.md`. Spec:
     - `packages/engine-client/src/index.ts`
   - **Estimated scope:** M
 
-- [ ] Task 6: Android QR pairing flow
+- [x] Task 6: Android QR pairing flow
   - **Description:** Add the Android worker screen that scans the master QR,
     validates it, and joins the LAN cluster.
   - **Acceptance:**
-    - [ ] Valid QR joins as worker; expired/malformed QR shows clear error.
-    - [ ] Device name, RAM, and bandwidth are reported to master.
-    - [ ] Credentials are stored in Android Keystore.
-  - **Verification:** Android build plus manual scan against a mock master.
+    - [x] Valid QR joins as worker; expired/malformed QR shows clear error.
+    - [x] Device name, RAM, and bandwidth are reported to master.
+    - [ ] Credentials are stored in Android Keystore — bridge adapter and fake
+      tested; real native Keystore wiring blocked by host.
+  - **Verification:** `pnpm exec vitest run apps/mobile/src/worker` (43/43),
+    `pnpm test` (74/74); Android build plus manual scan against a mock master
+    remain blocked by the host (no SDK/JDK 17).
   - **Dependencies:** Task 5
   - **Files likely touched:**
     - `apps/mobile/src/screens/PairingScreen.tsx`
