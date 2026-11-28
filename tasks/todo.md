@@ -263,14 +263,19 @@ Reference plan: `tasks/plan.md`. Spec:
     - `packages/native-engine/src/types.ts`
   - **Estimated scope:** M
 
-- [ ] Task 13: Master chat UI, streaming, split summary
+- [x] Task 13: Master chat UI, streaming, split summary
   - **Description:** Add the video-style chat surface that streams tokens from
     the sharded master engine and shows contributing devices.
   - **Acceptance:**
-    - [ ] Prompt streams tokens without buffering the whole reply.
-    - [ ] Split summary and source badges show which devices contributed.
-    - [ ] Stop/error states leave no stale generation state.
-  - **Verification:** Generation tests plus Windows master + Android worker manual chat.
+    - [x] Prompt streams tokens without buffering the whole reply (gated-source
+      generation test proves first-chunk delivery before the source completes).
+    - [x] Split summary and source badges show which devices contributed.
+    - [x] Stop/error states leave no stale generation state (all terminal states
+      clear the request id; 10 focused generation tests).
+  - **Verification:** `pnpm exec vitest run packages/engine-client/src/generation.test.ts`
+    (10/10), `pnpm test` (190/190), typecheck/lint 0. Manual Windows master +
+    Android worker chat blocked: no Android SDK/JDK 17 or .NET/MSIX/Windows App
+    SDK on this host; UI containers are not yet wired into `App.tsx`.
   - **Dependencies:** Tasks 10, 11, 12
   - **Files likely touched:**
     - `packages/ui/src/ChatScreen.tsx`

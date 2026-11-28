@@ -1,4 +1,11 @@
 export { default as DeviceList } from './DeviceList';
+export { default as ChatScreen } from './ChatScreen';
+export type {
+  ChatScreenBadge,
+  ChatScreenGenerationState,
+  ChatScreenProps,
+  ChatScreenStatus,
+} from './ChatScreen';
 export type {
   DeviceListHealth,
   DeviceListProps,
