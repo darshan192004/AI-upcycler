@@ -200,14 +200,18 @@ Reference plan: `tasks/plan.md`. Spec:
     - `docs/adr/0002-native-engine.md`
   - **Estimated scope:** M
 
-- [ ] Task 10: Master model catalog and load flow
+- [x] Task 10: Master model catalog and load flow
   - **Description:** Let the master own/select a GGUF model, show load progress,
     invoke the planner with paired workers, and unload cleanly.
   - **Acceptance:**
-    - [ ] Master shows only models it owns.
-    - [ ] Load calls planner and displays split plan.
-    - [ ] Unload clears split state on master and workers.
-  - **Verification:** Planner tests plus manual load on Windows master.
+    - [x] Master shows only models it owns (catalog filter + owned-model screens).
+    - [x] Load calls planner and displays split plan (real `planLayers`, validated
+      by `parsePlacementPlan`; 16 focused tests).
+    - [x] Unload clears split state on master and workers (master state + derived
+      worker commands; live LAN dispatch blocked by host).
+  - **Verification:** `pnpm exec vitest run packages/engine-client` (48/48),
+    `pnpm test` (159/159), typecheck/lint 0; manual load on Windows master remains
+    blocked by the host (no .NET/VS/MSBuild/MSIX).
   - **Dependencies:** Tasks 4, 8, 9
   - **Files likely touched:**
     - `packages/engine-client/src/modelCatalog.ts`

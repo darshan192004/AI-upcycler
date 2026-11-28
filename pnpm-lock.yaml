@@ -248,7 +248,14 @@ importers:
 
   packages/cloud-images: {}
 
-  packages/engine-client: {}
+  packages/engine-client:
+    dependencies:
+      '@ai-upcycler/layer-planner':
+        specifier: workspace:*
+        version: link:../../packages/layer-planner
+      '@ai-upcycler/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
 
   packages/layer-planner: {}
 
