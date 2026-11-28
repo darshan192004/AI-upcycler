@@ -17,7 +17,11 @@ export interface CreatedPairing {
 }
 
 export function isExpired(session: PairingSession, now: Date = new Date()): boolean {
-  return now.getTime() >= Date.parse(session.expiresAt);
+  const expiresAt = Date.parse(session.expiresAt);
+  if (!Number.isFinite(expiresAt)) {
+    return true;
+  }
+  return now.getTime() >= expiresAt;
 }
 
 export function revokeSession(session: PairingRecord, now: Date = new Date()): PairingRecord {
@@ -37,6 +41,9 @@ function randomTokenHex(): string {
 }
 
 export async function createPairingSession(input: CreatePairingInput): Promise<CreatedPairing> {
+  if (input.id.length === 0) {
+    throw new Error('id must be non-empty');
+  }
   if (!Number.isFinite(input.ttlMs) || input.ttlMs <= 0) {
     throw new Error('ttlMs must be positive');
   }

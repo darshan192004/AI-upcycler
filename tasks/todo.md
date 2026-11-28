@@ -101,14 +101,15 @@ Reference plan: `tasks/plan.md`. Spec:
 
 ## Phase 1: Pairing and Control Plane
 
-- [ ] Task 5: Master pairing session service
+- [x] Task 5: Master pairing session service
   - **Description:** Create short-lived QR sessions for mobile workers and OTP
     sessions for desktop workers, with hashed tokens and revocation.
   - **Acceptance:**
-    - [ ] QR and OTP sessions expire.
-    - [ ] Only token hash is stored; raw token is never returned to logs/UI.
-    - [ ] Revoke invalidates the session immediately.
-  - **Verification:** `npm test -- --grep pairing-session`
+    - [x] QR and OTP sessions expire.
+    - [x] Only token hash is stored; raw token is never returned to logs/UI.
+    - [x] Revoke invalidates the session immediately.
+  - **Verification:** `pnpm exec vitest run -t "pairing session"` (8/8 pairing
+    tests, 10 matching), `pnpm test` (31/31); plan's npm/grep command invalid.
   - **Dependencies:** Task 3
   - **Files likely touched:**
     - `packages/engine-client/src/pairingSession.ts`
