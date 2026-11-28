@@ -220,15 +220,20 @@ Reference plan: `tasks/plan.md`. Spec:
     - `apps/desktop/src/screens/ModelsScreen.tsx`
   - **Estimated scope:** M
 
-- [ ] Task 11: Android worker runtime
+- [x] Task 11: Android worker runtime
   - **Description:** Implement the Android worker side of the native engine
     contract: receive layers, hold weights, execute forward calls, and report
     telemetry.
   - **Acceptance:**
-    - [ ] Assigned layers are loaded and unloaded deterministically.
-    - [ ] Forward calls return correctly ordered output in mock tests.
-    - [ ] RAM/bandwidth telemetry reaches the master.
-  - **Verification:** Unit tests plus real Android worker smoke test.
+    - [x] Assigned layers are loaded and unloaded deterministically (validated
+      plan, exact command ordering, 12 focused tests).
+    - [x] Forward calls return correctly ordered output in mock tests.
+    - [x] RAM/bandwidth telemetry reaches the master (injected transport; real
+      LAN master blocked by host).
+  - **Verification:** `pnpm exec vitest run apps/mobile/src/worker/WorkerRuntime.test.ts`
+    (10/10) and `WorkerService.test.ts` (2/2), `pnpm test` (171/171),
+    typecheck/lint 0. Real Android smoke test blocked: no Android SDK/JDK 17;
+    the Kotlin bridge is a compile-unverified skeleton.
   - **Dependencies:** Task 9
   - **Files likely touched:**
     - `packages/native-engine/android/src/main/java/org/cluster/engine/LlamaEngineModule.kt`

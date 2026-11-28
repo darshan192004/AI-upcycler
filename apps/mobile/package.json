@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@ai-upcycler/engine-client": "workspace:*",
+    "@ai-upcycler/native-engine": "workspace:*",
     "@ai-upcycler/protocol": "workspace:*",
     "@ai-upcycler/ui": "workspace:*",
     "react": "19.2.3",
