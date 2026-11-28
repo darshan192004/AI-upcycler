@@ -293,14 +293,19 @@ Reference plan: `tasks/plan.md`. Spec:
 
 ## Phase 3: Cloud Images
 
-- [ ] Task 14: Cloud image provider adapter and secret storage
+- [x] Task 14: Cloud image provider adapter and secret storage
   - **Description:** Implement the chosen master-side cloud image provider with
     OS keystore secret storage and a no-real-key test mode.
   - **Acceptance:**
-    - [ ] Provider test mode returns an image without real credentials.
-    - [ ] API key is stored only in OS keystore.
-    - [ ] No secret appears in logs, UI state, API responses, or test fixtures.
-  - **Verification:** `npm test -- --grep cloud-images`; secret scan of diff.
+    - [x] Provider test mode returns an image without real credentials (mock
+      ignores the credential; 10 provider tests, synthetic markers only).
+    - [x] API key is stored only in OS keystore (injected bridge; no file/env/
+      logging path, presence-only check for UI).
+    - [x] No secret appears in logs, UI state, API responses, or test fixtures
+      (fixed errors, no key field on results; regex secret scan 0 hits).
+  - **Verification:** `pnpm exec vitest run packages/cloud-images` (14/14),
+    `pnpm test` (201/201), typecheck/lint 0, diff secret scan 0 hits. Real
+    OpenAI call and real keystore bridges blocked: no credential, no app build.
   - **Dependencies:** Tasks 1, 2, 8
   - **Files likely touched:**
     - `packages/cloud-images/src/provider.ts`
