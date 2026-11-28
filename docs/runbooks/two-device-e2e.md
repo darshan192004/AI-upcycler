@@ -18,12 +18,16 @@ that report. Do not mark the Phase 4 checkboxes complete from a dry run.
 Master-side generation is now wired: `MasterPairingPanel` in both apps' master
 screens calls `createMasterPairing` and shows a one-time QR/OTP display value;
 `packages/engine-client/src/masterPairing.test.ts` proves those values are
-accepted by the worker parsers. Two gaps remain: the screens are still not
-wired into `App.tsx` (it shows a role toggle only), and the master-side
-`consumePairingSession` verifier has no app join listener calling it. The QR is
-a selectable JSON payload rather than a rendered bitmap. Directions A and B
-below are therefore the *target* procedure for a provisioned host: expose the
-master screen from `App.tsx` and add the join listener before executing them.
+accepted by the worker parsers. Redemption is now a tested pure handler:
+`handleMasterJoin` in `packages/engine-client/src/masterJoin.ts` validates the
+heartbeat, rejects a duplicate device before redeeming, calls
+`consumePairingSession`, and registers the worker atomically (`masterJoin.test.ts`,
+10 tests). Two gaps remain: the screens are still not wired into `App.tsx` (it
+shows a role toggle only), and no network join listener or HTTP transport calls
+`handleMasterJoin`. The QR is a selectable JSON payload rather than a rendered
+bitmap. Directions A and B below are therefore the *target* procedure for a
+provisioned host: expose the master screen from `App.tsx` and wire a join
+listener to the handler before executing them.
 
 ## Evidence location and rules
 
