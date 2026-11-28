@@ -8,7 +8,9 @@
     "test": "jest"
   },
   "dependencies": {
+    "@ai-upcycler/engine-client": "workspace:*",
     "@ai-upcycler/protocol": "workspace:*",
+    "@ai-upcycler/ui": "workspace:*",
     "react": "19.2.3",
     "react-native": "0.85.3",
     "react-native-safe-area-context": "^5.5.2"

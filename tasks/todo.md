@@ -154,14 +154,17 @@ Reference plan: `tasks/plan.md`. Spec:
     - `apps/desktop/src/worker/WorkerJoin.ts`
   - **Estimated scope:** M
 
-- [ ] Task 8: Device list, role switch, unpair, revoke
+- [x] Task 8: Device list, role switch, unpair, revoke
   - **Description:** Add master controls to see paired devices, switch role
     between master/worker/off, and unpair a device.
   - **Acceptance:**
-    - [ ] Master lists device name, role, health, RAM, and bandwidth.
-    - [ ] Role changes unload/restart the correct runtime.
-    - [ ] Unpair revokes token and removes the device from both sides.
-  - **Verification:** Protocol tests plus manual role switch on Android + Windows.
+    - [x] Master lists device name, role, health, RAM, and bandwidth (pure TS view + UI).
+    - [x] Role changes unload/restart the correct runtime (injected controller, ordered plan).
+    - [x] Unpair revokes token and removes the device from both sides (state fixtures;
+      live two-sided LAN removal blocked by host).
+  - **Verification:** `pnpm exec vitest run packages/engine-client` (32/32),
+    `pnpm test` (138/138); manual role switch on Android + Windows remains blocked
+    by the host (no Android SDK/JDK 17, no .NET/VS/MSBuild/MSIX).
   - **Dependencies:** Tasks 6, 7
   - **Files likely touched:**
     - `packages/ui/src/DeviceList.tsx`

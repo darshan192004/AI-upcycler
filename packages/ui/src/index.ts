@@ -1,3 +1,11 @@
+export { default as DeviceList } from './DeviceList';
+export type {
+  DeviceListHealth,
+  DeviceListProps,
+  DeviceListRole,
+  DeviceListRow,
+} from './DeviceList';
+
 export const roleColors = {
   master: '#5B8CFF',
   worker: '#34D399',
