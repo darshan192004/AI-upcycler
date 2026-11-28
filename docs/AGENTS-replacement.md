@@ -1,0 +1,152 @@
+# Replacement cluster app — user guide and evidence status
+
+Status: 2026-11-29. This is the guide for the **replacement** Android phone +
+Windows laptop cluster app. It is not the legacy Tauri guide: for the legacy
+host-only agent endpoint, keep using [`AGENTS.md`](./AGENTS.md). The legacy app
+is retained as a reference baseline until the replacement reaches parity; see
+the deprecation boundary below.
+
+The replacement app is **not** launch-ready. Its shared logic is implemented
+and tested device-free, but no APK/MSIX was produced on the implementation
+host, no two real devices were paired, and no real provider credential was
+used. The authoritative acceptance procedure is the
+[two-device E2E runbook](./runbooks/two-device-e2e.md).
+
+## What the app is for
+
+One device is a **master** and the others are **workers**. The master is started
+first and owns the GGUF model. Workers do not receive whole jobs: the master
+splits the model by **layer ranges** and each worker holds and executes only
+the layers assigned to it. Chat and vision inference run locally across the
+cluster. Image generation is **cloud-only from the master**; local diffusion
+sharding is out of scope for v1.
+
+Any device can take either role. The role-reversal demo runs the same cluster
+in both directions: Windows master with an Android worker, then Android master
+with a Windows worker.
+
+## Roles and pairing
+
+1. Start the master first. Choose **Master** on that device.
+2. A phone joins by scanning a **QR code** shown on the master. Pairing is
+   **same-LAN only**.
+3. A Windows desktop joins by entering a **unique one-time code (OTP)** shown
+   on the master, also on the same LAN.
+4. The master's device list shows each paired worker with its name, RAM
+   estimate, and bandwidth estimate.
+5. Unpairing revokes that worker's session; a raw QR/OTP value is displayed
+   once and is never stored, logged, or returned in an error.
+
+Neither pairing surface is an internet listener. Do not publish it through a
+proxy, tunnel, or firewall rule.
+
+## Model split and inference
+
+- Only the master owns the GGUF file. The master's model catalog selects a
+  model and loads it with an explicit master device id.
+- `packages/layer-planner` computes a plan of layer ranges and byte counts
+  from each device's RAM and bandwidth. The master shows that plan before
+  inference; the UI shows which devices contributed to a reply.
+- Chat and vision requests stream tokens incrementally. Every inbound chunk
+  is validated by `packages/protocol` before it reaches UI state.
+- `packages/native-engine` is the boundary to the native llama.cpp-compatible
+  runtime. ADR-0002 records the decision to wrap the existing tested Rust core
+  rather than rewrite it. The Kotlin JNI and C++ bridges are compile-unverified
+  skeletons on this host.
+
+## Cloud images on the master
+
+- The image screen accepts a prompt and a provider-exposed size, then shows a
+  data-URI preview and a model caption.
+- The provider key lives **only in the OS keystore** behind an injected
+  bridge. UI and API state receive a presence flag, never the key. Missing-key
+  and provider failures are shown as fixed messages; thrown exception text and
+  vendor payload fields are discarded so a key cannot leak into UI state.
+- OpenAI Images is the v1 provider (ADR-0003). Use the labelled **synthetic
+  test mode** when no credential is available. Never place a real key in a
+  file, environment variable, chat message, screenshot, or test fixture.
+- Local image diffusion sharding is not implemented in v1.
+
+## Repository layout
+
+| Path | Role |
+|---|---|
+| `apps/mobile/` | React Native Android app (master/worker screens) |
+| `apps/desktop/` | React Native Windows app (master/worker screens) |
+| `packages/protocol/` | Validated roles, pairing, worker, and generation schemas |
+| `packages/engine-client/` | Device state, role plans, model catalog, pairing sessions, generation |
+| `packages/layer-planner/` | RAM/bandwidth layer placement math |
+| `packages/cloud-images/` | Provider adapter and keystore boundary |
+| `packages/native-engine/` | Native engine boundary, mock, and bridge skeletons |
+| `packages/ui/` | Shared screens and pure UI state |
+| `docs/runbooks/two-device-e2e.md` | Manual acceptance procedure and evidence list |
+
+The screens exist in both apps but are **not wired into `App.tsx`** yet, and
+there is no real chunk source or keystore bridge on this host. Treat the shared
+packages as the tested boundary and the screens as isolated UI units.
+
+## Commands
+
+The spec writes these as `npm run …`; this repository uses pnpm:
+
+```powershell
+pnpm typecheck                          # TypeScript across the workspace
+pnpm lint                               # ESLint
+pnpm test                               # Vitest shared logic
+pnpm build                              # legacy Vite bundle + workspace typechecks
+node --test scripts/verify-e2e-manual.test.mjs   # evidence checker unit tests
+pnpm verify:e2e-manual -- --dry-run     # preview missing evidence (never a gate)
+pnpm verify:e2e-manual                  # gate: fails while evidence is missing
+pnpm verify:env                         # toolchain + evidence-root report
+```
+
+`pnpm build` does **not** build the native apps. `pnpm android` and
+`pnpm windows` require the Android SDK/JDK 17 and the Windows MSBuild/.NET/
+Windows App SDK toolchain; both are blocked on the implementation host.
+All local artifacts, screenshots, logs, and caches stay under `D:`; the default
+evidence root is `D:\ai-upcycler-target\evidence`.
+
+## Success criteria — evidence matrix
+
+The accepted spec defines ten completion criteria. "Code-level evidence" means
+a device-free test or a source file on this branch; it is **not** proof that a
+criterion is met on real hardware. The spec's own boundary says: never claim
+parity without the full role-reversal evidence.
+
+| # | Spec criterion | Code-level evidence on this branch | Authoritative device evidence | Status |
+|---|---|---|---|---|
+| 1 | Windows laptop starts as master and shows a QR for mobile pairing | `packages/protocol/src/schemas.test.ts` (QR payload validation), `apps/desktop/src/screens/MasterScreen.tsx`, `PairingScreen.tsx` | `01-qr-pairing.png` | **Blocked** — no MSIX, no screenshot |
+| 2 | Android scans QR and appears with name, RAM and bandwidth estimates | `packages/engine-client/src/deviceState.test.ts`, `apps/mobile/src/worker/WorkerJoin.test.ts`, `packages/ui/src/DeviceList.tsx` | `01-qr-pairing.png` | **Blocked** — no APK, no screenshot |
+| 3 | Windows desktop worker pairs by unique OTP shown on master | `apps/desktop/src/worker/otpPayload.test.ts`, `WorkerJoin.test.ts`, `packages/engine-client/src/pairingSession.test.ts` | `02-otp-pairing.png` | **Blocked** — no MSIX, no screenshot |
+| 4 | Master loads a GGUF it owns and shows a split plan | `packages/layer-planner/src/plan.test.ts`, `packages/engine-client/src/modelCatalog.test.ts`, `apps/*/src/screens/ModelsScreen.tsx` | `03-split-plan.png` | **Blocked** — no native build, no real GGUF load |
+| 5 | Chat/vision streams tokens and UI shows contributors | `packages/engine-client/src/generation.test.ts`, `packages/ui/src/ChatScreen.tsx`, `apps/*/src/screens/ChatScreen.tsx` | `04-chat-stream.png` | **Blocked** — no real chunk source or device stream |
+| 6 | Master generates one image through a configured cloud provider | `packages/cloud-images/src/provider.test.ts`, `secretStore.test.ts`, `packages/ui/src/imagesState.test.ts` | `05-cloud-image.png` | **Blocked** — synthetic mock only; no real key/keystore bridge |
+| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `packages/engine-client/src/deviceState.test.ts`, both apps' master/worker screens | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run |
+| 8 | Unpair/revoke removes a worker and invalidates its token | `packages/engine-client/src/pairingSession.test.ts`, `deviceState.test.ts` | `06-unpair-revoke.png` | **Blocked** — no device, no screenshot |
+| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 21 files / 207 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates pass; `pnpm android`/`pnpm windows` blocked |
+| 10 | Two-device E2E evidence under `D:` with screenshots/logs | `scripts/e2e-evidence.mjs`, `scripts/verify-e2e-manual.test.mjs` (7/7), dry run lists all six captures | Six PNGs in `D:\ai-upcycler-target\evidence` | **Blocked** — normal gate exits 1 with 6 missing |
+
+Conclusion: **v1 is not complete and parity is not claimed.** Every criterion
+has an evidence row, but criteria 1–8 and 10 still need a real two-device run,
+and criterion 9 still needs native app builds on a provisioned host.
+
+## Deprecation boundary
+
+- `docs/architecture.md`, `docs/api.md`, and `docs/launch-readiness.md`
+  describe the **legacy Tauri app** and carry explicit replacement notes. They
+  are reference documentation, not the replacement's contract.
+- `docs/AGENTS.md` remains the legacy host-only agent guide and is unchanged.
+- No file under `src/` or `src-tauri/` was changed by the replacement tasks.
+  The command `git diff --stat acf777f..HEAD -- src src-tauri docs/AGENTS.md
+  docs/architecture.md docs/api.md docs/launch-readiness.md` produced no output.
+  Earlier commits on this branch did modify the legacy app (PR 132 work);
+  those predate the replacement spec and are outside this change set.
+- The legacy app will not be deleted or rewritten until the replacement passes
+  the full role-reversal evidence in the runbook.
+
+## Related records
+
+- Spec: `docs/superpowers/specs/2026-11-28-replacement-cluster-app.md`
+- Implementation plan: `tasks/plan.md`, `tasks/todo.md`
+- ADR-0001 (v1 decisions), ADR-0002 (native engine), ADR-0003 (image provider)
+- Manual acceptance: `docs/runbooks/two-device-e2e.md`

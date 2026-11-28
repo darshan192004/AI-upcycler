@@ -364,14 +364,24 @@ Reference plan: `tasks/plan.md`. Spec:
     - `scripts/verify-env.mjs`
   - **Estimated scope:** S
 
-- [ ] Task 17: Final docs, deprecation boundary, verification
+- [x] Task 17: Final docs, deprecation boundary, verification
   - **Description:** Update user-facing docs for the replacement app, state that
     legacy Tauri code is retained until parity, and run the full gate.
   - **Acceptance:**
-    - [ ] Docs describe roles, pairing, sharding, and cloud images.
-    - [ ] Legacy Tauri app is not deleted or silently changed.
-    - [ ] All spec success criteria have evidence.
-  - **Verification:** Full commands plus role-reversal E2E evidence under `D:`.
+    - [x] Docs describe roles, pairing, sharding, and cloud images
+      (`docs/AGENTS-replacement.md`).
+    - [x] Legacy Tauri app is not deleted or silently changed (zero diff under
+      `src/` and `src-tauri/` from the replacement work; explicit boundary
+      notes in three legacy docs).
+    - [x] All 10 spec success criteria have an evidence row in
+      `docs/AGENTS-replacement.md`; 9 are blocked on real devices/builds and 1
+      is host-gated only. No parity claim is made.
+  - **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (207/207),
+    `pnpm build`, `node --test scripts/verify-e2e-manual.test.mjs` (7/7),
+    `pnpm verify:e2e-manual -- --dry-run`, `pnpm verify:env`, secret scan —
+    see `.superpowers/sdd/plan/task-17-report.md` for exact results.
+    Role-reversal E2E evidence under `D:` is still blocked: no APK/MSIX and all
+    six captures are missing.
   - **Dependencies:** Task 16
   - **Files likely touched:**
     - `docs/architecture.md`
@@ -384,3 +394,7 @@ Reference plan: `tasks/plan.md`. Spec:
 - [ ] Full role-reversal demo passes.
 - [ ] All success criteria in the spec are met.
 - [ ] Ready for PR/review.
+
+The three checkpoints above stay unchecked: the two-device role-reversal run
+and the six evidence captures require a provisioned host, and PR #133 is open
+for review but must not be merged before those gates and explicit approval.

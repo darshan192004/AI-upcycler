@@ -9,6 +9,16 @@
 
 ---
 
+> **Replacement boundary (2026-11-29):** these three surfaces belong to the
+> **legacy Tauri app**, retained as a reference until the replacement reaches
+> parity. The replacement Android + Windows app pairs by QR/OTP on the same LAN
+> and uses the validated TypeScript contracts in `packages/protocol`, not the
+> legacy host REST/protobuf surfaces. It does not expose a new internet
+> listener, and the loopback agent API described here stays loopback-only.
+> Provider keys for replacement cloud images live in the OS keystore and never
+> appear in these API responses. See
+> [`docs/AGENTS-replacement.md`](./AGENTS-replacement.md) and ADR-0003.
+
 ## 2. Host Master OpenAI-Compatible REST API
 
 ### Base URL: `http://localhost:8080/v1`

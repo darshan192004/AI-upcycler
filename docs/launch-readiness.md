@@ -12,6 +12,22 @@ feature-complete device-free while still not being launch-ready. It lists what
 is actually left, what evidence closes each item, and the decisions only the
 maintainer can make. The user-facing agent setup is in `docs/agents.md`.
 
+## Replacement app parity status (2026-11-29)
+
+The status tables below describe the **legacy Tauri app** and are not a readiness
+claim for the replacement Android + Windows cluster app. The replacement app is
+documented in [`docs/AGENTS-replacement.md`](./AGENTS-replacement.md), and its
+full ten-criterion evidence matrix is in that guide under "Success criteria —
+evidence matrix".
+
+Current replacement status: shared protocol/planner/generation/image logic is
+tested device-free (`pnpm test` 21 files / 207 tests; `pnpm typecheck`, `pnpm
+lint`, `pnpm build` exit 0). No debug APK or MSIX was produced here: the Android
+SDK/JDK 17 and MSBuild/.NET/Windows App SDK toolchains are absent. No two-device
+role-reversal run was performed, so all six manual evidence captures are
+missing and `pnpm verify:e2e-manual` exits 1. **Parity is not claimed**, and the
+legacy app is retained unchanged until the runbook evidence exists.
+
 ## 1. Where the product stands
 
 | Area | State | Evidence |
