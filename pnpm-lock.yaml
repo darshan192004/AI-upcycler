@@ -93,6 +93,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@ai-upcycler/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       react:
         specifier: 19.2.3
         version: 19.2.3
@@ -163,6 +166,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@ai-upcycler/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       react:
         specifier: 19.2.3
         version: 19.2.3

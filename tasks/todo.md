@@ -60,14 +60,15 @@ Reference plan: `tasks/plan.md`. Spec:
     `scripts/verify-e2e-manual.mjs`.
   - **Estimated scope:** M
 
-- [ ] Task 3: Define shared protocol schemas
+- [x] Task 3: Define shared protocol schemas
   - **Description:** Define validated schemas for device role, pairing QR/OTP
     session, worker heartbeat, layer assignment, and generation events.
   - **Acceptance:**
-    - [ ] Valid messages parse; malformed messages are rejected.
-    - [ ] No schema contains a raw secret field that is logged or returned to UI.
-    - [ ] Schema exports are used by both apps.
-  - **Verification:** `npm test -- --grep protocol`
+    - [x] Valid messages parse; malformed messages are rejected.
+    - [x] No schema contains a raw secret field that is logged or returned to UI.
+    - [x] Schema exports are used by both apps.
+  - **Verification:** `pnpm exec vitest run packages/protocol/src/schemas.test.ts`
+    (20/20 suite via `pnpm test`; plan's npm/grep command was invalid for Vitest)
   - **Dependencies:** Task 2
   - **Files likely touched:**
     - `packages/protocol/src/schemas.ts`
