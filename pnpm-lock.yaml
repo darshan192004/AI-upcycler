@@ -96,6 +96,9 @@ importers:
       '@ai-upcycler/engine-client':
         specifier: workspace:*
         version: link:../../packages/engine-client
+      '@ai-upcycler/native-engine':
+        specifier: workspace:*
+        version: link:../../packages/native-engine
       '@ai-upcycler/ui':
         specifier: workspace:*
         version: link:../../packages/ui

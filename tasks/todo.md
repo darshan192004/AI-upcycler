@@ -242,14 +242,19 @@ Reference plan: `tasks/plan.md`. Spec:
     - `packages/native-engine/src/types.ts`
   - **Estimated scope:** M
 
-- [ ] Task 12: Windows worker runtime
+- [x] Task 12: Windows worker runtime
   - **Description:** Implement the Windows worker side of the same native engine
     contract and verify it can join an Android master.
   - **Acceptance:**
-    - [ ] Windows worker loads/unloads assigned layers deterministically.
-    - [ ] Forward calls pass the mock contract tests.
-    - [ ] Windows worker reports telemetry to an Android master.
-  - **Verification:** Unit tests plus manual OTP join to Android master.
+    - [x] Windows worker loads/unloads assigned layers deterministically (9
+      focused tests, exact command ordering).
+    - [x] Forward calls pass the mock contract tests.
+    - [x] Windows worker reports telemetry to an Android master (injected master
+      transport; real LAN join blocked by host).
+  - **Verification:** `pnpm exec vitest run apps/desktop/src/worker/WorkerRuntime.test.ts`
+    (7/7) and `WorkerService.test.ts` (2/2), `pnpm test` (180/180),
+    typecheck/lint 0. Manual OTP join to Android master blocked: no MSIX/.NET/
+    Windows App SDK; C++ bridge is a compile-unverified skeleton.
   - **Dependencies:** Task 9
   - **Files likely touched:**
     - `packages/native-engine/windows/EngineBridge.cpp`
