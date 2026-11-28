@@ -1,5 +1,7 @@
 export { default as DeviceList } from './DeviceList';
 export { default as ChatScreen } from './ChatScreen';
+export { default as ImagesScreen } from './ImagesScreen';
+export * from './imagesState';
 export type {
   ChatScreenBadge,
   ChatScreenGenerationState,

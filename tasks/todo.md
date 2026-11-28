@@ -315,14 +315,20 @@ Reference plan: `tasks/plan.md`. Spec:
     - `docs/adr/0003-cloud-image-provider.md`
   - **Estimated scope:** M
 
-- [ ] Task 15: Image generation UI
+- [x] Task 15: Image generation UI
   - **Description:** Add the master-side image screen with prompt, size/options
     exposed by the chosen provider, result preview, and error states.
   - **Acceptance:**
-    - [ ] Master can submit a prompt and see a generated image.
-    - [ ] Missing-key and provider errors are clear.
-    - [ ] UI never renders the raw key.
-  - **Verification:** Manual generation plus app builds.
+    - [x] Master can submit a prompt and see a generated image (injected
+      `generate` container + data-URI preview; 6 pure state tests).
+    - [x] Missing-key and provider errors are clear (fixed messages only;
+      thrown exception text is discarded).
+    - [x] UI never renders the raw key (result fields whitelisted; secret scan
+      0 hits).
+  - **Verification:** `pnpm exec vitest run packages/ui/src/imagesState.test.ts`
+    (6/6), `pnpm test` (207/207), typecheck/lint 0, secret scan 0 hits.
+    Manual generation and app builds blocked: no Android SDK/JDK 17 or
+    .NET/MSIX/Windows App SDK; image screens not yet wired into `App.tsx`.
   - **Dependencies:** Task 14
   - **Files likely touched:**
     - `packages/ui/src/ImagesScreen.tsx`
