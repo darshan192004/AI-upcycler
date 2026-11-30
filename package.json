@@ -55,5 +55,10 @@
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^5.1.4",
     "vitest": "3.2.4"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "@react-native/gradle-plugin@0.85.3": "patches/@react-native__gradle-plugin@0.85.3.patch"
+    }
   }
 }
