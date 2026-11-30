@@ -440,6 +440,17 @@ in `.superpowers/sdd/plan/progress.md` and were pushed to
   no MSBuild/.NET SDK. No physical device or emulator image is attached, and
   the app still uses labelled local placeholder adapters, so no live pairing
   evidence was produced.
+- Host-gate rechecks (no code change): the emulator path is not viable here —
+  the CPU is AMD (HAXM is Intel-only), WHPX/Hyper-V is required for accelerated
+  boot but the WHPX driver is absent and enabling it needs elevation, and no
+  emulator or system image is installed. The RNW Windows bundle wiring is
+  correct: the vcxproj matches the RNW 0.85.2 `cpp-app` template and
+  `Microsoft.ReactNative.Composition.CppApp.targets` imports
+  `Bundle.props` / `Bundle.Cpp.targets`, which define `BUNDLE` and inject
+  `Bundle\**` content for Release. Metro bundling cannot run here because
+  `react-native-windows/react-native.config.js` throws while locating the
+  missing `pwsh.exe`, so RN CLI registers no `windows` platform. These are the
+  recorded host blockers, not project defects.
 
 Fresh gates after `a957915` and rechecked after `7fb548a`'s forced reinstall: `pnpm typecheck`, `pnpm lint`, `pnpm test` (29
 files / 262 tests), `pnpm build`, RN Jest (8 suites / 60 tests), evidence
