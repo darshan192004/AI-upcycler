@@ -104,7 +104,7 @@ local adapters, `e5c0a42` docs refresh, `0d5bce7` both-role-direction flow test,
 Fresh host gates: typecheck 0, lint 0, Vitest 29 files / 262 tests, build 0, RN
 Jest 8 suites / 60 tests, evidence checker 7/7, dry-run 0 with six missing
 captures, normal evidence gate 1 as expected, `pnpm verify:env` 0 with
-`nativeSmoke: blocked`. Legacy Tauri paths are unchanged. PR #133 is 127 ahead /
+`nativeSmoke: blocked`. Legacy Tauri paths are unchanged. PR #133 is 128 ahead /
 27 behind `origin/main`; it stays open until a provisioned host supplies the
 role-reversal evidence and the user explicitly approves a merge.
 
