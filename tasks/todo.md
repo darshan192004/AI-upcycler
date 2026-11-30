@@ -437,7 +437,7 @@ expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
 scan 0 hits" entries mean 0 real-looking credentials; a broad regex also sees
 12 synthetic fixture markers in legacy Rust/Kotlin tests and a legacy plan doc,
 and 0 hits in replacement paths. Legacy `src/`, `src-tauri/` and `docs/AGENTS.md`
-remain unchanged. PR #133 is 128 ahead / 27 behind `origin/main`; no merge is
+remain unchanged. PR #133 remains open against `origin/main`; no merge is
 authorized.
 
 ## Checkpoint: Complete
