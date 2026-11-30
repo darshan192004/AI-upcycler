@@ -32,21 +32,25 @@ replacement reaches parity.
 ### Phase 0: Decisions and Foundation
 
 - [x] Task 1: Resolve v1 decisions and record ADR
-- [ ] Task 2: Scaffold new workspace and verification scripts
-- [ ] Task 3: Define shared protocol schemas
-- [ ] Task 4: Build and test layer-planner logic
+- [x] Task 2: Scaffold new workspace and verification scripts
+- [x] Task 3: Define shared protocol schemas
+- [x] Task 4: Build and test layer-planner logic
 
 ### Checkpoint: Foundation
-- [ ] Spec still matches confirmed intent
-- [ ] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass
+- [x] Spec still matches confirmed intent
+- [x] `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass; RN Jest also passes
 - [ ] Human reviews foundation before pairing work
+
+Task boxes mean the device-free implementation is complete on this host; see
+`tasks/todo.md` for per-task host limitations. Checkpoints that need real
+devices, native builds, or human review stay open even when their tasks are done.
 
 ### Phase 1: Pairing and Control Plane
 
-- [ ] Task 5: Master pairing session service
-- [ ] Task 6: Android QR pairing flow
-- [ ] Task 7: Windows OTP pairing flow
-- [ ] Task 8: Device list, role switch, unpair, revoke
+- [x] Task 5: Master pairing session service
+- [x] Task 6: Android QR pairing flow
+- [x] Task 7: Windows OTP pairing flow
+- [x] Task 8: Device list, role switch, unpair, revoke
 
 ### Checkpoint: Pairing
 - [ ] QR mobile pairing works on LAN
@@ -56,11 +60,11 @@ replacement reaches parity.
 
 ### Phase 2: Chat Layer Sharding
 
-- [ ] Task 9: Native engine boundary feasibility spike and mock
-- [ ] Task 10: Master model catalog and load flow
-- [ ] Task 11: Android worker runtime
-- [ ] Task 12: Windows worker runtime
-- [ ] Task 13: Master chat UI, streaming, split summary
+- [x] Task 9: Native engine boundary feasibility spike and mock
+- [x] Task 10: Master model catalog and load flow
+- [x] Task 11: Android worker runtime
+- [x] Task 12: Windows worker runtime
+- [x] Task 13: Master chat UI, streaming, split summary
 
 ### Checkpoint: Chat Sharding
 - [ ] Windows master + Android worker streams a GGUF chat reply
@@ -70,23 +74,39 @@ replacement reaches parity.
 
 ### Phase 3: Cloud Images
 
-- [ ] Task 14: Cloud image provider adapter and secret storage
-- [ ] Task 15: Image generation UI
+- [x] Task 14: Cloud image provider adapter and secret storage
+- [x] Task 15: Image generation UI
 
 ### Checkpoint: Cloud Images
-- [ ] Master performs one cloud image generation
-- [ ] No provider secret appears in logs, UI, or tests
+- [ ] Master performs one cloud image generation (no real provider key or build here)
+- [x] No provider secret appears in logs, UI, or tests (0 real-looking credentials in the branch diff; 0 hits in replacement paths)
 - [ ] Human reviews image flow before final verification
 
 ### Phase 4: Parity and Evidence
 
-- [ ] Task 16: Two-device E2E runbook and evidence collector
-- [ ] Task 17: Final docs, deprecation boundary, verification
+- [x] Task 16: Two-device E2E runbook and evidence collector
+- [x] Task 17: Final docs, deprecation boundary, verification
 
 ### Checkpoint: Complete
-- [ ] Full role-reversal demo passes
-- [ ] All success criteria in the spec are met
-- [ ] Ready for PR/review
+- [ ] Full role-reversal demo passes (no APK/MSIX or two-device run)
+- [ ] All success criteria in the spec are met (six evidence captures missing)
+- [x] Ready for PR/review — PR #133 is open; no merge authorized
+
+## Current Status (post-Task 17 follow-ups)
+
+All 17 tasks are implemented device-free. Follow-ups after Task 17 on
+`sdd/cloud-provider-bridge-d`: `82f82d2` master QR/OTP generation and display,
+`48eed5e` `handleMasterJoin`, `c9984ec` `createMasterJoinEndpoint`, `3edde36`
+`lanJoin` wire seams, `0b915bb`/`11c965b`/`e739ef0` screen wiring with labelled
+local adapters, `e5c0a42` docs refresh, `0d5bce7` both-role-direction flow test,
+`b8f912d` layer-sharding flow test, and `a957915` RN Jest under pnpm.
+
+Fresh host gates: typecheck 0, lint 0, Vitest 29 files / 262 tests, build 0, RN
+Jest 8 suites / 60 tests, evidence checker 7/7, dry-run 0 with six missing
+captures, normal evidence gate 1 as expected, `pnpm verify:env` 0 with
+`nativeSmoke: blocked`. Legacy Tauri paths are unchanged. PR #133 is 127 ahead /
+27 behind `origin/main`; it stays open until a provisioned host supplies the
+role-reversal evidence and the user explicitly approves a merge.
 
 ## Risks and Mitigations
 

@@ -405,11 +405,47 @@ Reference plan: `tasks/plan.md`. Spec:
     - `docs/api.md`
   - **Estimated scope:** M
 
+### Post-Task 17 follow-ups (device-free)
+
+All 17 tasks above are complete on this host. The follow-ups below are recorded
+in `.superpowers/sdd/plan/progress.md` and were pushed to
+`sdd/cloud-provider-bridge-d` for PR #133:
+
+- `82f82d2` — `createMasterPairing` emits worker-compatible QR/OTP payloads from
+  LAN-validated endpoints; the raw token is display-only and never persisted.
+- `48eed5e` — pure `handleMasterJoin` validates the heartbeat, rejects duplicate
+  devices before redemption, and registers atomically without token persistence.
+- `c9984ec` — `createMasterJoinEndpoint` commits only on success and does no IO.
+- `3edde36` — `createLanJoinHandler` and `createFetchJoinTransport`, proven by a
+  loopback HTTP wire test (not a two-device LAN run).
+- `0b915bb`, `11c965b`, `e739ef0` — labelled local demo adapters and both
+  `App.tsx` role-tab shells; no platform listener, keystore bridge, or real
+  chunk source.
+- `e5c0a42` — replacement docs and two-device runbook refreshed.
+- `0d5bce7` — `fullClusterFlow.test.ts`: QR→mobile and OTP→desktop joins, role
+  reversal and unpair revoke over loopback; raw tokens not persisted.
+- `b8f912d` — `layerShardFlow.test.ts`: real planner splits a GGUF into disjoint
+  half-open ranges, each worker receives only its own layers, mock engines
+  stream one token each, and unload reaches both devices.
+- `a957915` — mobile Jest runs under pnpm: preset transform override for nested
+  `@react-native` packages and global test APIs in seven mobile test files.
+
+Fresh gates after `a957915`: `pnpm typecheck`, `pnpm lint`, `pnpm test` (29
+files / 262 tests), `pnpm build`, RN Jest (8 suites / 60 tests), evidence
+checker (7/7), dry run (0, six missing named), normal evidence gate (1 as
+expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
+scan 0 hits" entries mean 0 real-looking credentials; a broad regex also sees
+12 synthetic fixture markers in legacy Rust/Kotlin tests and a legacy plan doc,
+and 0 hits in replacement paths. Legacy `src/`, `src-tauri/` and `docs/AGENTS.md`
+remain unchanged. PR #133 is 127 ahead / 27 behind `origin/main`; no merge is
+authorized.
+
 ## Checkpoint: Complete
 - [ ] Full role-reversal demo passes.
 - [ ] All success criteria in the spec are met.
-- [ ] Ready for PR/review.
+- [x] Ready for PR/review — PR #133 is the open review surface; this is not a
+  merge approval.
 
-The three checkpoints above stay unchecked: the two-device role-reversal run
-and the six evidence captures require a provisioned host, and PR #133 is open
-for review but must not be merged before those gates and explicit approval.
+The first two checkpoints above stay unchecked: the two-device role-reversal
+run and the six evidence captures require a provisioned host. PR #133 must not
+be merged before those gates and explicit user approval.
