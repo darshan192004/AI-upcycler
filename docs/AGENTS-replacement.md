@@ -7,9 +7,10 @@ is retained as a reference baseline until the replacement reaches parity; see
 the deprecation boundary below.
 
 The replacement app is **not** launch-ready. Its shared logic is implemented
-and tested device-free, but no APK/MSIX was produced on the implementation
-host, no two real devices were paired, and no real provider credential was
-used. The authoritative acceptance procedure is the
+and tested device-free. A debug APK was produced on the implementation host
+(`apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`, 111.88 MB),
+but no MSIX was produced, no two real devices were paired, and no real provider
+credential was used. The authoritative acceptance procedure is the
 [two-device E2E runbook](./runbooks/two-device-e2e.md).
 
 ## What the app is for
@@ -157,19 +158,20 @@ parity without the full role-reversal evidence.
 | # | Spec criterion | Code-level evidence on this branch | Authoritative device evidence | Status |
 |---|---|---|---|---|
 | 1 | Windows laptop starts as master and shows a QR for mobile pairing | `packages/engine-client/src/masterPairing.test.ts` (LAN-only QR payload accepted by `parseScannedQr`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/desktop/src/screens/MasterScreen.tsx`. The QR is a selectable JSON payload, not a rendered bitmap. | `01-qr-pairing.png` | **Blocked** — no MSIX, no screenshot; QR is selectable JSON, not a bitmap |
-| 2 | Android scans QR and appears with name, RAM and bandwidth estimates | `packages/engine-client/src/deviceState.test.ts`, `apps/mobile/src/worker/WorkerJoin.test.ts`, `packages/ui/src/DeviceList.tsx` | `01-qr-pairing.png` | **Blocked** — no APK, no screenshot |
-| 3 | Windows desktop worker pairs by unique OTP shown on master | `packages/engine-client/src/masterPairing.test.ts` (OTP payload accepted by `parseOtpPayload`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/mobile/src/screens/MasterScreen.tsx`; redemption is the pure `handleMasterJoin` in `masterJoin.test.ts`, wired to the state-owning `createMasterJoinEndpoint` in `masterJoinEndpoint.test.ts` (master OTP payload → desktop parser → endpoint redemption interop). | `02-otp-pairing.png` | **Blocked** — no platform join listener mounted, no MSIX/APK, no screenshot |
+| 2 | Android scans QR and appears with name, RAM and bandwidth estimates | `packages/engine-client/src/deviceState.test.ts`, `apps/mobile/src/worker/WorkerJoin.test.ts`, `packages/ui/src/DeviceList.tsx` | `01-qr-pairing.png` | **Blocked** — debug APK exists but no device is attached and no platform QR bitmap/listener is mounted; no screenshot |
+| 3 | Windows desktop worker pairs by unique OTP shown on master | `packages/engine-client/src/masterPairing.test.ts` (OTP payload accepted by `parseOtpPayload`), `packages/ui/src/MasterPairingPanel.tsx`, `apps/mobile/src/screens/MasterScreen.tsx`; redemption is the pure `handleMasterJoin` in `masterJoin.test.ts`, wired to the state-owning `createMasterJoinEndpoint` in `masterJoinEndpoint.test.ts` (master OTP payload → desktop parser → endpoint redemption interop). | `02-otp-pairing.png` | **Blocked** — no platform join listener mounted, no MSIX, no screenshot |
 | 4 | Master loads a GGUF it owns and shows a split plan | `packages/layer-planner/src/plan.test.ts`, `packages/engine-client/src/modelCatalog.test.ts`, `apps/*/src/screens/ModelsScreen.tsx` | `03-split-plan.png` | **Blocked** — no native build, no real GGUF load |
 | 5 | Chat/vision streams tokens and UI shows contributors | `packages/engine-client/src/generation.test.ts`, `packages/ui/src/ChatScreen.tsx`, `apps/*/src/screens/ChatScreen.tsx` | `04-chat-stream.png` | **Blocked** — local demo chunks only; no real chunk source or device stream |
 | 6 | Master generates one image through a configured cloud provider | `packages/cloud-images/src/provider.test.ts`, `secretStore.test.ts`, `packages/ui/src/imagesState.test.ts` | `05-cloud-image.png` | **Blocked** — key-free local placeholder only; no real key/keystore bridge |
-| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; redemption in `masterJoin.test.ts` and `masterJoinEndpoint.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no platform join listener mounted, no builds |
+| 7 | Role reversal: Android master, Windows worker by OTP, same chat succeeds | Role plans in `deviceState.test.ts`; Android master OTP display in `apps/mobile/src/screens/MasterScreen.tsx` + `masterPairing.test.ts`; redemption in `masterJoin.test.ts` and `masterJoinEndpoint.test.ts`; Windows worker join in `PairingScreen.tsx` | `02-otp-pairing.png` + `04-chat-stream.png` | **Blocked** — no two-device run, no platform join listener mounted; debug APK exists but no MSIX |
 | 8 | Unpair/revoke removes a worker and invalidates its token | `packages/engine-client/src/pairingSession.ts` (`revokeSession`, `consumePairingSession` replay rejection) and its test, `masterJoin.test.ts` (replay from a different device id), `deviceState.test.ts` | `06-unpair-revoke.png` | **Blocked** — no device, no screenshot |
-| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 29 files / 262 tests; `pnpm --filter @ai-upcycler/mobile exec jest --runInBand` = 8 suites / 60 tests | CI run on a provisioned host; RN app builds | **Partial** — host gates and RN Jest pass; `pnpm android`/`pnpm windows` still blocked |
+| 9 | Typecheck, lint, test and build pass | Host gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all exit 0; `pnpm test` = 29 files / 262 tests; `pnpm --filter @ai-upcycler/mobile exec jest --runInBand` = 8 suites / 60 tests; `assembleDebug` succeeds with JDK 17 + SDK 36 | CI run on a provisioned host; RN app builds | **Partial** — host gates, RN Jest and Android debug build pass; MSIX build still blocked (non-admin host, VS 2022 v143 vs required v145, no MSBuild/.NET SDK) |
 | 10 | Two-device E2E evidence under `D:` with screenshots/logs | `scripts/e2e-evidence.mjs`, `scripts/verify-e2e-manual.test.mjs` (7/7), dry run lists all six captures | Six PNGs in `D:\ai-upcycler-target\evidence` | **Blocked** — normal gate exits 1 with 6 missing |
 
 Conclusion: **v1 is not complete and parity is not claimed.** Every criterion
 has an evidence row, but criteria 1–8 and 10 still need a real two-device run,
-and criterion 9 still needs native app builds on a provisioned host.
+and criterion 9 still needs an MSIX build on a provisioned host (the Android
+debug APK now builds).
 
 ## Deprecation boundary
 

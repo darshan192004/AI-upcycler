@@ -88,7 +88,7 @@ devices, native builds, or human review stay open even when their tasks are done
 - [x] Task 17: Final docs, deprecation boundary, verification
 
 ### Checkpoint: Complete
-- [ ] Full role-reversal demo passes (no APK/MSIX or two-device run)
+- [ ] Full role-reversal demo passes (debug APK exists; no MSIX or two-device run)
 - [ ] All success criteria in the spec are met (six evidence captures missing)
 - [x] Ready for PR/review — PR #133 is open; no merge authorized
 
@@ -104,9 +104,17 @@ local adapters, `e5c0a42` docs refresh, `0d5bce7` both-role-direction flow test,
 Fresh host gates: typecheck 0, lint 0, Vitest 29 files / 262 tests, build 0, RN
 Jest 8 suites / 60 tests, evidence checker 7/7, dry-run 0 with six missing
 captures, normal evidence gate 1 as expected, `pnpm verify:env` 0 with
-`nativeSmoke: blocked`. Legacy Tauri paths are unchanged. PR #133 remains open against `origin/main`
-until a provisioned host supplies the role-reversal evidence and the user
-explicitly approves a merge.
+`nativeSmoke: blocked`. Build follow-up `7fb548a` unblocked the Android debug
+build (Gradle plugin + codegen, foojay resolver 1.0.0, unused NDK declaration
+removed) and produced
+`apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` (111.88 MB,
+SHA-256 `F07BB6E7C30D8D47E776F84E314B7361BDDC9D083EC4D055921BE1CDE17C836C`).
+No MSIX can be built here: the host is non-admin, has only VS 2022 (v143) while
+the RNW project requires v145, and has no MSBuild/.NET SDK. No physical device
+or emulator image is attached, and the app still uses labelled placeholder
+adapters, so live pairing remains unverified. Legacy Tauri paths are unchanged.
+PR #133 remains open against `origin/main` until a provisioned host supplies the
+role-reversal evidence and the user explicitly approves a merge.
 
 ## Risks and Mitigations
 

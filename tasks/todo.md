@@ -395,8 +395,9 @@ Reference plan: `tasks/plan.md`. Spec:
     `pnpm build`, `node --test scripts/verify-e2e-manual.test.mjs` (7/7),
     `pnpm verify:e2e-manual -- --dry-run`, `pnpm verify:env`, secret scan —
     see `.superpowers/sdd/plan/task-17-report.md` for exact results.
-    Role-reversal E2E evidence under `D:` is still blocked: no APK/MSIX and all
-    six captures are missing.
+    Role-reversal E2E evidence under `D:` is still blocked: no MSIX, no attached
+    device, and all six captures are missing. A debug APK was produced later by
+    `7fb548a`.
   - **Dependencies:** Task 16
   - **Files likely touched:**
     - `docs/architecture.md`
@@ -429,8 +430,18 @@ in `.superpowers/sdd/plan/progress.md` and were pushed to
   stream one token each, and unload reaches both devices.
 - `a957915` — mobile Jest runs under pnpm: preset transform override for nested
   `@react-native` packages and global test APIs in seven mobile test files.
+- `7fb548a` — unblocked the Android debug build: added `@react-native/gradle-plugin`
+  and `@react-native/codegen` 0.85.3, patched the foojay resolver to 1.0.0 for
+  Gradle 9, and removed the unused NDK declaration (no `externalNativeBuild`).
+  `assembleDebug` succeeds with JDK 17 + SDK 36 and produces
+  `app-debug.apk` (111.88 MB, SHA-256
+  `F07BB6E7C30D8D47E776F84E314B7361BDDC9D083EC4D055921BE1CDE17C836C`).
+  MSIX remains blocked: non-admin host, VS 2022 (v143) only vs required v145,
+  no MSBuild/.NET SDK. No physical device or emulator image is attached, and
+  the app still uses labelled local placeholder adapters, so no live pairing
+  evidence was produced.
 
-Fresh gates after `a957915`: `pnpm typecheck`, `pnpm lint`, `pnpm test` (29
+Fresh gates after `a957915` and rechecked after `7fb548a`'s forced reinstall: `pnpm typecheck`, `pnpm lint`, `pnpm test` (29
 files / 262 tests), `pnpm build`, RN Jest (8 suites / 60 tests), evidence
 checker (7/7), dry run (0, six missing named), normal evidence gate (1 as
 expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
@@ -447,5 +458,7 @@ authorized.
   merge approval.
 
 The first two checkpoints above stay unchecked: the two-device role-reversal
-run and the six evidence captures require a provisioned host. PR #133 must not
-be merged before those gates and explicit user approval.
+run and the six evidence captures require a provisioned host with a real device
+and the Windows toolchain. The debug APK exists, but MSIX packaging and live
+pairing remain blocked on this host. PR #133 must not be merged before those
+gates and explicit user approval.
