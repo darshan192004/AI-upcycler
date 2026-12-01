@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import QrCodeView from './QrCodeView';
 
 export interface MasterPairingPanelProps {
   endpoint: string;
@@ -48,7 +49,9 @@ export default function MasterPairingPanel({
       </View>
       {qrValue !== null && (
         <View style={styles.codeBlock}>
-          <Text style={styles.codeLabel}>Show this QR payload to a mobile worker once</Text>
+          <Text style={styles.codeLabel}>Scan this QR code with a mobile worker</Text>
+          <QrCodeView value={qrValue} />
+          <Text style={styles.fallbackLabel}>If scanning fails, copy this one-time payload:</Text>
           <ScrollView horizontal>
             <Text accessibilityLabel="Mobile worker QR payload" selectable style={styles.code}>
               {qrValue}
@@ -122,6 +125,11 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     fontSize: 14,
     marginTop: 6,
+  },
+  fallbackLabel: {
+    color: '#374151',
+    fontSize: 12,
+    marginTop: 10,
   },
   error: {
     color: '#B91C1C',

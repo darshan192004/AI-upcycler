@@ -1,5 +1,6 @@
 export { default as DeviceList } from './DeviceList';
 export { default as MasterPairingPanel } from './MasterPairingPanel';
+export { default as QrCodeView } from './QrCodeView';
 export { default as ChatScreen } from './ChatScreen';
 export { default as ImagesScreen } from './ImagesScreen';
 export * from './imagesState';
@@ -16,6 +17,8 @@ export type {
   DeviceListRow,
 } from './DeviceList';
 export type { MasterPairingPanelProps } from './MasterPairingPanel';
+export type { QrCodeViewProps } from './QrCodeView';
+export type { QrMatrix } from './qrMatrix';
 
 export const roleColors = {
   master: '#5B8CFF',
