@@ -371,7 +371,8 @@ Reference plan: `tasks/plan.md`. Spec:
     missing list), `pnpm verify:e2e-manual` (exit 1 as expected — no real
     evidence on this host), `node --test scripts/verify-e2e-manual.test.mjs`
     (7/7), `pnpm test` (207/207), typecheck/lint 0, secret scan 0 hits. Manual
-    two-device run blocked: no APK/MSIX; all six evidence files absent.
+    two-device run blocked: no attached device/MSIX; all six evidence files
+    absent (debug APK was built later).
   - **Dependencies:** Tasks 13, 15
   - **Files likely touched:**
     - `docs/runbooks/two-device-e2e.md`
@@ -452,8 +453,22 @@ in `.superpowers/sdd/plan/progress.md` and were pushed to
   missing `pwsh.exe`, so RN CLI registers no `windows` platform. These are the
   recorded host blockers, not project defects.
 
-Fresh gates after `a957915` and rechecked after `7fb548a`'s forced reinstall: `pnpm typecheck`, `pnpm lint`, `pnpm test` (29
-files / 262 tests), `pnpm build`, RN Jest (8 suites / 60 tests), evidence
+- `5693749`, `12f3a92`, `7d3edd1` — replaced the master's selectable-only QR
+  JSON with a real scannable module grid. `buildQrMatrix` uses the pure-JS
+  `qrcode` core (no canvas/fs/native module; Metro resolves the `browser`
+  field), `QrCodeView` renders the matrix with a four-module quiet zone, and
+  the raw JSON remains a selectable copy/paste fallback. RED was the missing
+  `./qrMatrix` module; GREEN was 4/4 Vitest matrix tests. An RN render test
+  asserts an accessible QR frame with equal-size modules. No camera scan or
+  clipboard/paste call is implied. A later Metro Android bundle (temporary
+  `--config` under `D:` to expose pnpm's nested `@babel/runtime`) exited 0 and
+  contained both `buildQrMatrix` and the QR renderer. `assembleDebug` also
+  exited 0, but the debug APK hash is unchanged because RN debug variants skip
+  JS bundling.
+
+Fresh gates after `a957915` and rechecked after `7fb548a`'s forced reinstall and
+the QR work: `pnpm typecheck`, `pnpm lint`, `pnpm test` (30
+files / 266 tests), `pnpm build`, RN Jest (9 suites / 61 tests), evidence
 checker (7/7), dry run (0, six missing named), normal evidence gate (1 as
 expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
 scan 0 hits" entries mean 0 real-looking credentials; a broad regex also sees

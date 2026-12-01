@@ -8,12 +8,13 @@ not proven.
 
 ## Honest status on the implementation host
 
-The host used to build this branch has **no Android SDK / JDK 17** and **no
-.NET SDK / MSBuild / Visual Studio 2026 / Windows App SDK**. No debug APK and no
-MSIX were produced, and no two real devices were paired. This runbook is the
-procedure for a provisioned host; the evidence collector currently reports all
-six captures as missing here. Run `pnpm verify:e2e-manual -- --dry-run` to see
-that report. Do not mark the Phase 4 checkboxes complete from a dry run.
+The implementation host has JDK 17 and Android SDK 36, so a debug APK was
+built, but it has **no .NET SDK / MSBuild / Visual Studio 2026 / Windows App
+SDK**, no attached real device, and no viable emulator. No MSIX was produced and
+no two real devices were paired. This runbook is the procedure for a provisioned
+host; the evidence collector currently reports all six captures as missing
+here. Run `pnpm verify:e2e-manual -- --dry-run` to see that report. Do not mark
+the Phase 4 checkboxes complete from a dry run.
 
 Master-side generation is now wired: `MasterPairingPanel` in both apps' master
 screens calls `createMasterPairing` and shows a one-time QR/OTP display value;
@@ -34,10 +35,11 @@ screens through explicitly labelled local demo adapters, so the UI is reachable
 without a device; those adapters are not a runtime, a LAN listener, a real chunk
 source, a keystore bridge, or device evidence. One gap remains: neither RN app
 mounts a platform listener for `createLanJoinHandler`, so pairing still cannot
-succeed with real devices, and the QR is a selectable JSON payload rather than a
-rendered bitmap. Directions A and B below are therefore the *target* procedure
-for a provisioned host: mount a listener on the handler and replace the local
-adapters with real implementations before executing them.
+succeed with real devices. The master QR is now a rendered, scannable grid with
+the raw JSON kept as a selectable fallback; it is not a camera/scan proof.
+Directions A and B below are therefore the *target* procedure for a provisioned
+host: mount a listener on the handler and replace the local adapters with real
+implementations before executing them.
 
 ## Evidence location and rules
 
@@ -74,9 +76,10 @@ provisioned device.
 ## Direction A — Windows master, Android worker (QR)
 
 1. On Windows, start the app and choose **Master**.
-2. On the master screen, press **Mobile QR payload** and show the generated
-   value to the phone. It is displayed once; generating another QR revokes the
-   previous unconsumed QR session. Do not screenshot this step.
+2. On the master screen, press **Mobile QR payload** and show the rendered QR
+   to the phone (the raw payload below it is a copy/paste fallback only). It is
+   displayed once; generating another QR revokes the previous unconsumed QR
+   session. Do not screenshot this step.
 3. On Android, choose **Worker**, scan the QR, and confirm the device appears in
    the Windows master's device list with role `worker`.
 4. Capture `01-qr-pairing.png` showing the master's paired-device list, **not**

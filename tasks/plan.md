@@ -99,17 +99,21 @@ All 17 tasks are implemented device-free. Follow-ups after Task 17 on
 `48eed5e` `handleMasterJoin`, `c9984ec` `createMasterJoinEndpoint`, `3edde36`
 `lanJoin` wire seams, `0b915bb`/`11c965b`/`e739ef0` screen wiring with labelled
 local adapters, `e5c0a42` docs refresh, `0d5bce7` both-role-direction flow test,
-`b8f912d` layer-sharding flow test, and `a957915` RN Jest under pnpm.
+`b8f912d` layer-sharding flow test, `a957915` RN Jest under pnpm, and
+`5693749`/`12f3a92`/`7d3edd1` a rendered, scannable master QR grid with the raw
+JSON kept as a selectable fallback.
 
-Fresh host gates: typecheck 0, lint 0, Vitest 29 files / 262 tests, build 0, RN
-Jest 8 suites / 60 tests, evidence checker 7/7, dry-run 0 with six missing
+Fresh host gates: typecheck 0, lint 0, Vitest 30 files / 266 tests, build 0, RN
+Jest 9 suites / 61 tests, evidence checker 7/7, dry-run 0 with six missing
 captures, normal evidence gate 1 as expected, `pnpm verify:env` 0 with
 `nativeSmoke: blocked`. Build follow-up `7fb548a` unblocked the Android debug
 build (Gradle plugin + codegen, foojay resolver 1.0.0, unused NDK declaration
 removed) and produced
 `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` (111.88 MB,
 SHA-256 `F07BB6E7C30D8D47E776F84E314B7361BDDC9D083EC4D055921BE1CDE17C836C`).
-No MSIX can be built here: the host is non-admin, has only VS 2022 (v143) while
+Because RN debug variants skip JS bundling, that APK hash is unchanged; a
+separate Metro Android bundle succeeded, and the bundle contains
+`buildQrMatrix` plus the QR renderer. No MSIX can be built here: the host is non-admin, has only VS 2022 (v143) while
 the RNW project requires v145, and has no MSBuild/.NET SDK. No physical device
 or emulator image is attached, and the app still uses labelled placeholder
 adapters, so live pairing remains unverified. Legacy Tauri paths are unchanged.
