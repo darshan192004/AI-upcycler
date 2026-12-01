@@ -1,0 +1,16 @@
+{
+  "name": "@ai-upcycler/engine-client",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@ai-upcycler/layer-planner": "workspace:*",
+    "@ai-upcycler/protocol": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc --noEmit -p ../../tsconfig.cluster.json",
+    "typecheck": "tsc --noEmit -p ../../tsconfig.cluster.json",
+    "test": "vitest run ../../vitest.config.ts packages/engine-client"
+  }
+}

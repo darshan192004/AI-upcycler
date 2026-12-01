@@ -6,6 +6,16 @@
 
 The host computer acts as the **Master Node (Brain)**, managing the UI, cluster auto-discovery, model partitioning, SSD `mmap` page eviction, and initial activation processing. Secondary devices (smartphones, tablets, old PCs) act as **Worker Nodes**, maintaining designated model layer weights in their local RAM and executing layer operations via an embedded RPC worker engine.
 
+> **Replacement boundary (2026-11-29):** this document describes the **legacy
+> Tauri app**, retained as a reference baseline. The replacement Android +
+> Windows cluster app is described in
+> [`docs/AGENTS-replacement.md`](./AGENTS-replacement.md); its shared contracts
+> live in `packages/protocol`, `packages/engine-client`,
+> `packages/layer-planner`, and `packages/native-engine`. The legacy code is
+> not deleted or rewritten until the replacement reaches parity, and the
+> replacement tasks made no changes under `src/` or `src-tauri/`. The topology
+> below remains the legacy topology, not the replacement's runtime contract.
+
 ```mermaid
 graph TB
     subgraph Master Node (Host Laptop)

@@ -1,0 +1,490 @@
+# Task List: Replacement Cross-Device Cluster App
+
+Reference plan: `tasks/plan.md`. Spec:
+`docs/superpowers/specs/2026-11-28-replacement-cluster-app.md`.
+
+## Phase 0: Decisions and Foundation
+
+- [x] Task 1: Resolve v1 decisions and record ADR
+  - **Description:** Lock the five open spec questions and record the rationale
+    before code: cloud image provider, Windows packaging, Android signing,
+    native engine strategy, default model/vision model.
+  - **Acceptance:**
+    - [x] All five decisions have a written answer.
+    - [x] ADR records alternatives and consequences.
+    - [x] Spec is updated if any answer changes scope.
+  - **Verification:** Human review of ADR and spec diff.
+  - **Dependencies:** None
+  - **Files touched:**
+    - `docs/adr/README.md`
+    - `docs/adr/template.md`
+    - `docs/adr/0001-v1-replacement-cluster-decisions.md`
+    - `docs/superpowers/specs/2026-11-28-replacement-cluster-app.md`
+  - **Estimated scope:** S
+
+- [~] Task 2: Scaffold new workspace and verification scripts
+  - **Description:** Create the RN Android app, RNW desktop app, shared packages,
+    strict TypeScript config, lint/test/build scripts, and D:-only artifact
+    defaults.
+  - **Acceptance:**
+    - [x] `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` pass.
+    - [ ] Android and Windows smoke builds launch — blocked by this host (see
+      below); native projects are scaffolded but not built.
+    - [x] Lockfile is committed with pinned versions.
+  - **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`,
+    `pnpm verify:env`. No real-device launch evidence yet.
+  - **Dependencies:** Task 1
+  - **Host blockers (recorded, not waived):**
+    - Android: `ANDROID_HOME`/`ANDROID_SDK_ROOT` unset and local Java is 21;
+      RN 0.85 recommends JDK 17. `D:\Android\Sdk` exists but is not wired.
+    - Windows: no `dotnet`, `pwsh`, `msbuild`, or VS 2026. RNW 0.85 requires
+      VS 2026 >= 18.6.1, .NET SDK 10, Windows App SDK 1.8, SDK 22621,
+      Developer Mode and Long Path support. Therefore `react-native
+      init-windows` cannot run normally here: the RNW CLI fails to load while
+      locating `pwsh.exe`. The official RNW 0.85 `cpp-app` template was applied
+      via its generator API with a host-only PowerShell shim; postInstall's
+      `npm install` was deliberately skipped so the pnpm lockfile stays
+      authoritative. MSIX packaging requires VS `Project > Publish > Create
+      App Packages...` on a provisioned host.
+    - Old phone install remained blocked by
+      `INSTALL_FAILED_USER_RESTRICTED`; no paired chat turn has been run.
+  - **Toolchain pins:** RN 0.85.3, RNW 0.85.2 with `@react-native-windows/cli`
+    0.85.1 (0.85.2 is unpublished), React 19.2.3 for the apps, Vitest 3.2.4
+    for Vite 5, and side-by-side TypeScript 7 native / TypeScript 6 API alias
+    so typescript-eslint can load.
+  - **Files touched:** `package.json`, `pnpm-lock.yaml`,
+    `pnpm-workspace.yaml`, `tsconfig.cluster.json`, `.eslintrc.cjs`,
+    `vitest.config.ts`, `.github/workflows/ci.yml`,
+    `.github/workflows/release.yml`, `apps/mobile/`, `apps/desktop/` (including
+    generated `windows/` project), `packages/*`, `scripts/verify-env.mjs`,
+    `scripts/verify-e2e-manual.mjs`.
+  - **Estimated scope:** M
+
+- [x] Task 3: Define shared protocol schemas
+  - **Description:** Define validated schemas for device role, pairing QR/OTP
+    session, worker heartbeat, layer assignment, and generation events.
+  - **Acceptance:**
+    - [x] Valid messages parse; malformed messages are rejected.
+    - [x] No schema contains a raw secret field that is logged or returned to UI.
+    - [x] Schema exports are used by both apps.
+  - **Verification:** `pnpm exec vitest run packages/protocol/src/schemas.test.ts`
+    (20/20 suite via `pnpm test`; plan's npm/grep command was invalid for Vitest)
+  - **Dependencies:** Task 2
+  - **Files likely touched:**
+    - `packages/protocol/src/schemas.ts`
+    - `packages/protocol/src/index.ts`
+    - `packages/protocol/src/schemas.test.ts`
+  - **Estimated scope:** M
+
+- [x] Task 4: Build and test layer-planner logic
+  - **Description:** Implement the pure RAM/bandwidth placement planner used by
+    the master when loading a GGUF model.
+  - **Acceptance:**
+    - [x] Plan respects device capacity and sums to requested model size.
+    - [x] Faster devices receive more weight; insufficient capacity errors clearly.
+    - [x] Output is deterministic for identical inputs.
+  - **Verification:** `pnpm exec vitest run packages/layer-planner` (8/8),
+    `pnpm test` (25/25); coverage >=80% unmeasured — `@vitest/coverage-v8` not
+    installed (no new dependency added).
+  - **Dependencies:** Task 3
+  - **Files likely touched:**
+    - `packages/layer-planner/src/plan.ts`
+    - `packages/layer-planner/src/index.ts`
+    - `packages/layer-planner/src/plan.test.ts`
+  - **Estimated scope:** M
+
+## Checkpoint: Foundation
+- [x] Spec and decisions are consistent.
+- [x] All four verification commands pass (native smoke builds remain blocked
+  by the host; see Task 2).
+- [ ] Human reviews foundation before pairing work.
+
+## Phase 1: Pairing and Control Plane
+
+- [x] Task 5: Master pairing session service
+  - **Description:** Create short-lived QR sessions for mobile workers and OTP
+    sessions for desktop workers, with hashed tokens and revocation.
+  - **Acceptance:**
+    - [x] QR and OTP sessions expire.
+    - [x] Only token hash is stored; raw token is never returned to logs/UI.
+    - [x] Revoke invalidates the session immediately.
+  - **Verification:** `pnpm exec vitest run -t "pairing session"` (8/8 pairing
+    tests, 10 matching), `pnpm test` (31/31); plan's npm/grep command invalid.
+  - **Dependencies:** Task 3
+  - **Files likely touched:**
+    - `packages/engine-client/src/pairingSession.ts`
+    - `packages/engine-client/src/pairingSession.test.ts`
+    - `packages/engine-client/src/index.ts`
+  - **Estimated scope:** M
+
+- [x] Task 6: Android QR pairing flow
+  - **Description:** Add the Android worker screen that scans the master QR,
+    validates it, and joins the LAN cluster.
+  - **Acceptance:**
+    - [x] Valid QR joins as worker; expired/malformed QR shows clear error.
+    - [x] Device name, RAM, and bandwidth are reported to master.
+    - [ ] Credentials are stored in Android Keystore — bridge adapter and fake
+      tested; real native Keystore wiring blocked by host.
+  - **Verification:** `pnpm exec vitest run apps/mobile/src/worker` (43/43),
+    `pnpm test` (74/74); Android build plus manual scan against a mock master
+    remain blocked by the host (no SDK/JDK 17).
+  - **Dependencies:** Task 5
+  - **Files likely touched:**
+    - `apps/mobile/src/screens/PairingScreen.tsx`
+    - `apps/mobile/src/components/QrScanner.tsx`
+    - `apps/mobile/src/worker/WorkerJoin.ts`
+    - `apps/mobile/src/worker/credentialStorage.ts`
+  - **Estimated scope:** M
+
+- [x] Task 7: Windows OTP pairing flow
+  - **Description:** Add the Windows worker screen that enters the OTP shown on
+    the master and joins the LAN cluster.
+  - **Acceptance:**
+    - [x] Valid OTP joins as worker; expired/replayed OTP is rejected.
+    - [ ] Credentials are stored using Windows OS secret storage — bridge adapter and fake
+      tested; real native secret storage wiring blocked by host.
+    - [x] Connection errors are actionable (typed results, no code leakage).
+  - **Verification:** `pnpm exec vitest run apps/desktop/src/worker` (40/40),
+    `pnpm test` (114/114); Windows build plus manual OTP join against a mock master
+    remain blocked by the host (no .NET/VS/MSBuild/MSIX).
+  - **Dependencies:** Task 5
+  - **Files likely touched:**
+    - `apps/desktop/src/screens/PairingScreen.tsx`
+    - `apps/desktop/src/components/OtpForm.tsx`
+    - `apps/desktop/src/worker/WorkerJoin.ts`
+  - **Estimated scope:** M
+
+- [x] Task 8: Device list, role switch, unpair, revoke
+  - **Description:** Add master controls to see paired devices, switch role
+    between master/worker/off, and unpair a device.
+  - **Acceptance:**
+    - [x] Master lists device name, role, health, RAM, and bandwidth (pure TS view + UI).
+    - [x] Role changes unload/restart the correct runtime (injected controller, ordered plan).
+    - [x] Unpair revokes token and removes the device from both sides (state fixtures;
+      live two-sided LAN removal blocked by host).
+  - **Verification:** `pnpm exec vitest run packages/engine-client` (32/32),
+    `pnpm test` (138/138); manual role switch on Android + Windows remains blocked
+    by the host (no Android SDK/JDK 17, no .NET/VS/MSBuild/MSIX).
+  - **Dependencies:** Tasks 6, 7
+  - **Files likely touched:**
+    - `packages/ui/src/DeviceList.tsx`
+    - `apps/mobile/src/screens/MasterScreen.tsx`
+    - `apps/desktop/src/screens/MasterScreen.tsx`
+    - `packages/engine-client/src/deviceState.ts`
+  - **Estimated scope:** M
+
+## Checkpoint: Pairing
+- [ ] QR mobile pairing works on LAN.
+- [ ] OTP desktop pairing works on LAN.
+- [ ] Revoked tokens stop worker access.
+- [ ] Human reviews pairing UX before engine work.
+
+## Phase 2: Chat Layer Sharding
+
+- [x] Task 9: Native engine boundary feasibility spike and mock
+  - **Description:** Prove the native contract for load, place layers, forward,
+    unload, and telemetry; decide reuse vs rewrite of the Rust core engine.
+  - **Acceptance:**
+    - [x] ADR states reuse/replace decision with evidence (ADR-0002).
+    - [x] Mock engine emits layer placement commands in order (6/6 focused tests).
+    - [ ] Android and Windows can load the native boundary library — blocked by
+      host (no Android SDK/JDK 17, no .NET/VS 2026/MSBuild).
+  - **Verification:** `pnpm exec vitest run packages/native-engine` (6/6),
+    `pnpm test` (143/143); both app builds blocked by the host.
+  - **Dependencies:** Tasks 1, 2
+  - **Files likely touched:**
+    - `packages/native-engine/src/types.ts`
+    - `packages/native-engine/src/mockEngine.ts`
+    - `packages/native-engine/src/mockEngine.test.ts`
+    - `packages/native-engine/src/index.ts`
+    - `docs/adr/0002-native-engine.md`
+  - **Estimated scope:** M
+
+- [x] Task 10: Master model catalog and load flow
+  - **Description:** Let the master own/select a GGUF model, show load progress,
+    invoke the planner with paired workers, and unload cleanly.
+  - **Acceptance:**
+    - [x] Master shows only models it owns (catalog filter + owned-model screens).
+    - [x] Load calls planner and displays split plan (real `planLayers`, validated
+      by `parsePlacementPlan`; 16 focused tests).
+    - [x] Unload clears split state on master and workers (master state + derived
+      worker commands; live LAN dispatch blocked by host).
+  - **Verification:** `pnpm exec vitest run packages/engine-client` (48/48),
+    `pnpm test` (159/159), typecheck/lint 0; manual load on Windows master remains
+    blocked by the host (no .NET/VS/MSBuild/MSIX).
+  - **Dependencies:** Tasks 4, 8, 9
+  - **Files likely touched:**
+    - `packages/engine-client/src/modelCatalog.ts`
+    - `packages/engine-client/src/modelCatalog.test.ts`
+    - `apps/mobile/src/screens/ModelsScreen.tsx`
+    - `apps/desktop/src/screens/ModelsScreen.tsx`
+  - **Estimated scope:** M
+
+- [x] Task 11: Android worker runtime
+  - **Description:** Implement the Android worker side of the native engine
+    contract: receive layers, hold weights, execute forward calls, and report
+    telemetry.
+  - **Acceptance:**
+    - [x] Assigned layers are loaded and unloaded deterministically (validated
+      plan, exact command ordering, 12 focused tests).
+    - [x] Forward calls return correctly ordered output in mock tests.
+    - [x] RAM/bandwidth telemetry reaches the master (injected transport; real
+      LAN master blocked by host).
+  - **Verification:** `pnpm exec vitest run apps/mobile/src/worker/WorkerRuntime.test.ts`
+    (10/10) and `WorkerService.test.ts` (2/2), `pnpm test` (171/171 at the
+    time), typecheck/lint 0. Real Android smoke test blocked: no Android
+    SDK/JDK 17; the Kotlin bridge is a compile-unverified skeleton.
+  - **Boundary spike:** this task proves the TypeScript runtime contract with
+    an injected `NativeEngine`, not a running Android native adapter. The JNI
+    bridge in `packages/native-engine/android/.../LlamaEngineModule.kt`
+    declares external methods and has `System.loadLibrary` disabled; it does
+    not compile or load here. Device-level acceptance stays blocked until a
+    provisioned host builds the APK, loads the JNI library and runs the
+    worker against a real master. Do not read the checked box as native
+    runtime parity.
+  - **Dependencies:** Task 9
+  - **Files likely touched:**
+    - `packages/native-engine/android/src/main/java/org/cluster/engine/LlamaEngineModule.kt`
+    - `apps/mobile/src/worker/WorkerRuntime.ts`
+    - `apps/mobile/src/worker/WorkerService.ts`
+    - `packages/native-engine/src/types.ts`
+  - **Estimated scope:** M
+
+- [x] Task 12: Windows worker runtime
+  - **Description:** Implement the Windows worker side of the same native engine
+    contract and verify it can join an Android master.
+  - **Acceptance:**
+    - [x] Windows worker loads/unloads assigned layers deterministically (9
+      focused tests, exact command ordering).
+    - [x] Forward calls pass the mock contract tests.
+    - [x] Windows worker reports telemetry to an Android master (injected master
+      transport; real LAN join blocked by host).
+  - **Verification:** `pnpm exec vitest run apps/desktop/src/worker/WorkerRuntime.test.ts`
+    (7/7) and `WorkerService.test.ts` (2/2), `pnpm test` (180/180 at the
+    time), typecheck/lint 0. Manual OTP join to Android master blocked: no
+    MSIX/.NET/Windows App SDK; C++ bridge is a compile-unverified skeleton.
+  - **Boundary spike:** this task proves the TypeScript runtime contract with
+    an injected `NativeEngine`, not a running Windows native adapter. The
+    `ai_core_*` functions in `packages/native-engine/windows/EngineBridge.cpp`
+    are unresolved declarations with no adapter build target here; it does not
+    compile or link. Device-level acceptance stays blocked until a provisioned
+    host builds the MSIX and joins a real master. Do not read the checked box
+    as native runtime parity.
+  - **Dependencies:** Task 9
+  - **Files likely touched:**
+    - `packages/native-engine/windows/EngineBridge.cpp`
+    - `apps/desktop/src/worker/WorkerRuntime.ts`
+    - `apps/desktop/src/worker/WorkerService.ts`
+    - `packages/native-engine/src/types.ts`
+  - **Estimated scope:** M
+
+- [x] Task 13: Master chat UI, streaming, split summary
+  - **Description:** Add the video-style chat surface that streams tokens from
+    the sharded master engine and shows contributing devices.
+  - **Acceptance:**
+    - [x] Prompt streams tokens without buffering the whole reply (gated-source
+      generation test proves first-chunk delivery before the source completes).
+    - [x] Split summary and source badges show which devices contributed.
+    - [x] Stop/error states leave no stale generation state (all terminal states
+      clear the request id; 10 focused generation tests).
+  - **Verification:** `pnpm exec vitest run packages/engine-client/src/generation.test.ts`
+    (10/10), `pnpm test` (190/190), typecheck/lint 0. Manual Windows master +
+    Android worker chat blocked: no Android SDK/JDK 17 or .NET/MSIX/Windows App
+    SDK on this host; UI containers are not yet wired into `App.tsx`.
+  - **Dependencies:** Tasks 10, 11, 12
+  - **Files likely touched:**
+    - `packages/ui/src/ChatScreen.tsx`
+    - `apps/mobile/src/screens/ChatScreen.tsx`
+    - `apps/desktop/src/screens/ChatScreen.tsx`
+    - `packages/engine-client/src/generation.ts`
+    - `packages/engine-client/src/generation.test.ts`
+  - **Estimated scope:** M
+
+## Checkpoint: Chat Sharding
+- [ ] Windows master + Android worker streams a GGUF chat reply.
+- [ ] Split plan and contributing devices are visible.
+- [ ] Role reversal can begin from either device.
+- [ ] Human reviews real-device evidence before cloud image work.
+
+## Phase 3: Cloud Images
+
+- [x] Task 14: Cloud image provider adapter and secret storage
+  - **Description:** Implement the chosen master-side cloud image provider with
+    OS keystore secret storage and a no-real-key test mode.
+  - **Acceptance:**
+    - [x] Provider test mode returns an image without real credentials (mock
+      ignores the credential; 10 provider tests, synthetic markers only).
+    - [x] API key is stored only in OS keystore (injected bridge; no file/env/
+      logging path, presence-only check for UI).
+    - [x] No secret appears in logs, UI state, API responses, or test fixtures
+      (fixed errors, no key field on results; regex secret scan 0 hits).
+  - **Verification:** `pnpm exec vitest run packages/cloud-images` (14/14),
+    `pnpm test` (201/201), typecheck/lint 0, diff secret scan 0 hits. Real
+    OpenAI call and real keystore bridges blocked: no credential, no app build.
+  - **Dependencies:** Tasks 1, 2, 8
+  - **Files likely touched:**
+    - `packages/cloud-images/src/provider.ts`
+    - `packages/cloud-images/src/provider.test.ts`
+    - `packages/cloud-images/src/secretStore.ts`
+    - `packages/cloud-images/src/index.ts`
+    - `docs/adr/0003-cloud-image-provider.md`
+  - **Estimated scope:** M
+
+- [x] Task 15: Image generation UI
+  - **Description:** Add the master-side image screen with prompt, size/options
+    exposed by the chosen provider, result preview, and error states.
+  - **Acceptance:**
+    - [x] Master can submit a prompt and see a generated image (injected
+      `generate` container + data-URI preview; 6 pure state tests).
+    - [x] Missing-key and provider errors are clear (fixed messages only;
+      thrown exception text is discarded).
+    - [x] UI never renders the raw key (result fields whitelisted; secret scan
+      0 hits).
+  - **Verification:** `pnpm exec vitest run packages/ui/src/imagesState.test.ts`
+    (6/6), `pnpm test` (207/207), typecheck/lint 0, secret scan 0 hits.
+    Manual generation and app builds blocked: no Android SDK/JDK 17 or
+    .NET/MSIX/Windows App SDK; image screens not yet wired into `App.tsx`.
+  - **Dependencies:** Task 14
+  - **Files likely touched:**
+    - `packages/ui/src/ImagesScreen.tsx`
+    - `apps/mobile/src/screens/ImagesScreen.tsx`
+    - `apps/desktop/src/screens/ImagesScreen.tsx`
+  - **Estimated scope:** S
+
+## Checkpoint: Cloud Images
+- [ ] Master performs one cloud image generation.
+- [ ] No provider secret appears in logs, UI, or tests.
+- [ ] Human reviews image flow before final verification.
+
+## Phase 4: Parity and Evidence
+
+- [x] Task 16: Two-device E2E runbook and evidence collector
+  - **Description:** Write the exact Windows→Android and Android→Windows
+    acceptance procedure and a script that checks required evidence files.
+  - **Acceptance:**
+    - [x] Runbook covers QR, OTP, chat sharding, cloud image, and unpair.
+    - [x] Evidence paths are all under `D:` (enforced; off-`D:` root is
+      rejected without a filesystem probe).
+    - [x] Dry run reports missing evidence clearly (DRY RUN header, all six
+      ids + full paths, `MISSING EVIDENCE (6)`).
+  - **Verification:** `pnpm verify:e2e-manual -- --dry-run` (exit 0, clear
+    missing list), `pnpm verify:e2e-manual` (exit 1 as expected — no real
+    evidence on this host), `node --test scripts/verify-e2e-manual.test.mjs`
+    (7/7), `pnpm test` (207/207), typecheck/lint 0, secret scan 0 hits. Manual
+    two-device run blocked: no attached device/MSIX; all six evidence files
+    absent (debug APK was built later).
+  - **Dependencies:** Tasks 13, 15
+  - **Files likely touched:**
+    - `docs/runbooks/two-device-e2e.md`
+    - `scripts/verify-e2e-manual.mjs`
+    - `scripts/verify-env.mjs`
+  - **Estimated scope:** S
+
+- [x] Task 17: Final docs, deprecation boundary, verification
+  - **Description:** Update user-facing docs for the replacement app, state that
+    legacy Tauri code is retained until parity, and run the full gate.
+  - **Acceptance:**
+    - [x] Docs describe roles, pairing, sharding, and cloud images
+      (`docs/AGENTS-replacement.md`).
+    - [x] Legacy Tauri app is not deleted or silently changed (zero diff under
+      `src/` and `src-tauri/` from the replacement work; explicit boundary
+      notes in three legacy docs).
+    - [x] All 10 spec success criteria have an evidence row in
+      `docs/AGENTS-replacement.md`; 9 are blocked on real devices/builds and 1
+      is host-gated only. No parity claim is made.
+  - **Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (207/207),
+    `pnpm build`, `node --test scripts/verify-e2e-manual.test.mjs` (7/7),
+    `pnpm verify:e2e-manual -- --dry-run`, `pnpm verify:env`, secret scan —
+    see `.superpowers/sdd/plan/task-17-report.md` for exact results.
+    Role-reversal E2E evidence under `D:` is still blocked: no MSIX, no attached
+    device, and all six captures are missing. A debug APK was produced later by
+    `7fb548a`.
+  - **Dependencies:** Task 16
+  - **Files likely touched:**
+    - `docs/architecture.md`
+    - `docs/AGENTS-replacement.md`
+    - `docs/launch-readiness.md`
+    - `docs/api.md`
+  - **Estimated scope:** M
+
+### Post-Task 17 follow-ups (device-free)
+
+All 17 tasks above are complete on this host. The follow-ups below are recorded
+in `.superpowers/sdd/plan/progress.md` and were pushed to
+`sdd/cloud-provider-bridge-d` for PR #133:
+
+- `82f82d2` — `createMasterPairing` emits worker-compatible QR/OTP payloads from
+  LAN-validated endpoints; the raw token is display-only and never persisted.
+- `48eed5e` — pure `handleMasterJoin` validates the heartbeat, rejects duplicate
+  devices before redemption, and registers atomically without token persistence.
+- `c9984ec` — `createMasterJoinEndpoint` commits only on success and does no IO.
+- `3edde36` — `createLanJoinHandler` and `createFetchJoinTransport`, proven by a
+  loopback HTTP wire test (not a two-device LAN run).
+- `0b915bb`, `11c965b`, `e739ef0` — labelled local demo adapters and both
+  `App.tsx` role-tab shells; no platform listener, keystore bridge, or real
+  chunk source.
+- `e5c0a42` — replacement docs and two-device runbook refreshed.
+- `0d5bce7` — `fullClusterFlow.test.ts`: QR→mobile and OTP→desktop joins, role
+  reversal and unpair revoke over loopback; raw tokens not persisted.
+- `b8f912d` — `layerShardFlow.test.ts`: real planner splits a GGUF into disjoint
+  half-open ranges, each worker receives only its own layers, mock engines
+  stream one token each, and unload reaches both devices.
+- `a957915` — mobile Jest runs under pnpm: preset transform override for nested
+  `@react-native` packages and global test APIs in seven mobile test files.
+- `7fb548a` — unblocked the Android debug build: added `@react-native/gradle-plugin`
+  and `@react-native/codegen` 0.85.3, patched the foojay resolver to 1.0.0 for
+  Gradle 9, and removed the unused NDK declaration (no `externalNativeBuild`).
+  `assembleDebug` succeeds with JDK 17 + SDK 36 and produces
+  `app-debug.apk` (111.88 MB, SHA-256
+  `F07BB6E7C30D8D47E776F84E314B7361BDDC9D083EC4D055921BE1CDE17C836C`).
+  MSIX remains blocked: non-admin host, VS 2022 (v143) only vs required v145,
+  no MSBuild/.NET SDK. No physical device or emulator image is attached, and
+  the app still uses labelled local placeholder adapters, so no live pairing
+  evidence was produced.
+- Host-gate rechecks (no code change): the emulator path is not viable here —
+  the CPU is AMD (HAXM is Intel-only), WHPX/Hyper-V is required for accelerated
+  boot but the WHPX driver is absent and enabling it needs elevation, and no
+  emulator or system image is installed. The RNW Windows bundle wiring is
+  correct: the vcxproj matches the RNW 0.85.2 `cpp-app` template and
+  `Microsoft.ReactNative.Composition.CppApp.targets` imports
+  `Bundle.props` / `Bundle.Cpp.targets`, which define `BUNDLE` and inject
+  `Bundle\**` content for Release. Metro bundling cannot run here because
+  `react-native-windows/react-native.config.js` throws while locating the
+  missing `pwsh.exe`, so RN CLI registers no `windows` platform. These are the
+  recorded host blockers, not project defects.
+
+- `5693749`, `12f3a92`, `7d3edd1` — replaced the master's selectable-only QR
+  JSON with a real scannable module grid. `buildQrMatrix` uses the pure-JS
+  `qrcode` core (no canvas/fs/native module; Metro resolves the `browser`
+  field), `QrCodeView` renders the matrix with a four-module quiet zone, and
+  the raw JSON remains a selectable copy/paste fallback. RED was the missing
+  `./qrMatrix` module; GREEN was 4/4 Vitest matrix tests. An RN render test
+  asserts an accessible QR frame with equal-size modules. No camera scan or
+  clipboard/paste call is implied. A later Metro Android bundle (temporary
+  `--config` under `D:` to expose pnpm's nested `@babel/runtime`) exited 0 and
+  contained both `buildQrMatrix` and the QR renderer. `assembleDebug` also
+  exited 0, but the debug APK hash is unchanged because RN debug variants skip
+  JS bundling.
+
+Fresh gates after `a957915` and rechecked after `7fb548a`'s forced reinstall and
+the QR work: `pnpm typecheck`, `pnpm lint`, `pnpm test` (30
+files / 266 tests), `pnpm build`, RN Jest (9 suites / 61 tests), evidence
+checker (7/7), dry run (0, six missing named), normal evidence gate (1 as
+expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
+scan 0 hits" entries mean 0 real-looking credentials; a broad regex also sees
+12 synthetic fixture markers in legacy Rust/Kotlin tests and a legacy plan doc,
+and 0 hits in replacement paths. Legacy `src/`, `src-tauri/` and `docs/AGENTS.md`
+remain unchanged. PR #133 remains open against `origin/main`; no merge is
+authorized.
+
+## Checkpoint: Complete
+- [ ] Full role-reversal demo passes.
+- [ ] All success criteria in the spec are met.
+- [x] Ready for PR/review — PR #133 is the open review surface; this is not a
+  merge approval.
+
+The first two checkpoints above stay unchecked: the two-device role-reversal
+run and the six evidence captures require a provisioned host with a real device
+and the Windows toolchain. The debug APK exists, but MSIX packaging and live
+pairing remain blocked on this host. PR #133 must not be merged before those
+gates and explicit user approval.
