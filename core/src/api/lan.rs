@@ -113,18 +113,18 @@ pub fn lan_router(state: AppState) -> Router {
         .route("/v1/models", get(models::list_models))
         .route("/v1/chat/completions", post(chat::chat_completions))
         .route("/api/providers", get(providers::list))
-        .route("/api/providers/:id/test", post(providers::test))
+        .route("/api/providers/{id}/test", post(providers::test))
         .route(
-            "/api/settings/secrets/:provider",
+            "/api/settings/secrets/{provider}",
             put(providers::put_secret).delete(providers::delete_secret),
         )
         .route("/api/sessions", get(sessions::list))
-        .route("/api/sessions/:id", get(sessions::get))
-        .route("/api/sessions/:id/messages", get(sessions::messages))
+        .route("/api/sessions/{id}", get(sessions::get))
+        .route("/api/sessions/{id}/messages", get(sessions::messages))
         .route("/api/images", get(images::list_images))
-        .route("/api/images/:id/metadata", get(images::get_image_metadata))
-        .route("/api/images/:id", get(images::get_image_bytes))
-        .route("/api/devices/:id/provision", get(provisioning::status))
+        .route("/api/images/{id}/metadata", get(images::get_image_metadata))
+        .route("/api/images/{id}", get(images::get_image_bytes))
+        .route("/api/devices/{id}/provision", get(provisioning::status))
         .layer(from_fn_with_state(state.clone(), require_lan_token))
         .layer(
             TraceLayer::new_for_http()

@@ -621,18 +621,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/pairing/enroll", post(pairing::enroll))
         .route("/api/devices/available", get(devices::available))
         .route("/api/devices/scan", post(devices::scan))
-        .route("/api/devices/:id/connect", post(devices::connect))
-        .route("/api/devices/:id/install", post(devices::install))
+        .route("/api/devices/{id}/connect", post(devices::connect))
+        .route("/api/devices/{id}/install", post(devices::install))
         .route(
-            "/api/devices/:id/provision",
+            "/api/devices/{id}/provision",
             post(provisioning::start).get(provisioning::status),
         )
-        .route("/api/devices/:id", delete(devices::revoke))
+        .route("/api/devices/{id}", delete(devices::revoke))
         .route("/api/providers", get(providers::list))
-        .route("/api/providers/:id/test", post(providers::test))
+        .route("/api/providers/{id}/test", post(providers::test))
         .route("/api/images/generate", post(images::generate_image))
-        .route("/api/images/:id/metadata", get(images::get_image_metadata))
-        .route("/api/images/:id", get(images::get_image_bytes))
+        .route("/api/images/{id}/metadata", get(images::get_image_metadata))
+        .route("/api/images/{id}", get(images::get_image_bytes))
         .route("/api/images", get(images::list_images))
         .route(
             "/api/media",
@@ -640,14 +640,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/sessions", get(sessions::list))
         .route(
-            "/api/sessions/:id",
+            "/api/sessions/{id}",
             get(sessions::get)
                 .put(sessions::rename)
                 .delete(sessions::delete),
         )
-        .route("/api/sessions/:id/messages", get(sessions::messages))
+        .route("/api/sessions/{id}/messages", get(sessions::messages))
         .route(
-            "/api/settings/secrets/:provider",
+            "/api/settings/secrets/{provider}",
             put(providers::put_secret).delete(providers::delete_secret),
         )
         .route("/api/config", get(settings::config))
@@ -660,7 +660,7 @@ pub fn router(state: AppState) -> Router {
             "/api/workflows",
             get(workflows::list_workflows).post(workflows::create_workflow),
         )
-        .route("/api/workflows/:id", get(workflows::get_workflow))
+        .route("/api/workflows/{id}", get(workflows::get_workflow))
         .route("/api/telemetry", get(ws::handler))
         .layer(TraceLayer::new_for_http())
         .layer(cors_layer())

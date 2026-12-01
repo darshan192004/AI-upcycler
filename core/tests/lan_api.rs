@@ -31,6 +31,13 @@ fn temp_dir() -> PathBuf {
     dir
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 async fn send(app: Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let builder = Request::builder().method(method).uri(uri);
     let request = match body {
@@ -132,7 +139,7 @@ fn lan_token_file_holds_only_a_lowercase_hex_hash() {
     }
 
     let raw = std::fs::read_to_string(dir.join(LAN_TOKENS_FILE)).expect("token store");
-    let expected = format!("{:x}", Sha256::digest(token.as_bytes()));
+    let expected = sha256_hex(token.as_bytes());
     assert_eq!(expected.len(), 64);
     assert!(
         expected
@@ -176,8 +183,8 @@ fn reenrolling_replaces_the_lan_token_hash() {
     );
     assert!(state.enrollments.verify_lan_token(&second));
     let raw = std::fs::read_to_string(dir.join(LAN_TOKENS_FILE)).expect("token store");
-    assert!(!raw.contains(&format!("{:x}", Sha256::digest(first.as_bytes()))));
-    assert!(raw.contains(&format!("{:x}", Sha256::digest(second.as_bytes()))));
+    assert!(!raw.contains(&sha256_hex(first.as_bytes())));
+    assert!(raw.contains(&sha256_hex(second.as_bytes())));
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -301,7 +308,7 @@ async fn pairing_response_carries_a_token_and_hashes_every_enrollment_id() {
         !raw.contains(&token),
         "the pairing response token is hash-only on disk"
     );
-    assert!(raw.contains(&format!("{:x}", Sha256::digest(token.as_bytes()))));
+    assert!(raw.contains(&sha256_hex(token.as_bytes())));
     std::fs::remove_dir_all(&dir).ok();
 }
 
