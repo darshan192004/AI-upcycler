@@ -20,7 +20,7 @@
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@babel/preset-env": "^7.25.3",
-    "@babel/runtime": "^7.25.0",
+    "@babel/runtime": "^8.1.4",
     "@react-native-community/cli": "20.1.0",
     "@react-native-windows/cli": "0.85.1",
     "@react-native/babel-preset": "0.85.3",
