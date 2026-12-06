@@ -6,16 +6,16 @@
 //! runtime; there are no committed token fixtures or real secrets.
 
 use ai_upcycler_core::api::backend::StubBackend;
-use ai_upcycler_core::api::{AppState, HostInfo, router};
+use ai_upcycler_core::api::{router, AppState, HostInfo};
 use ai_upcycler_core::discovery::mdns::NodeRegistry;
-use ai_upcycler_core::security::{SecurityState, generate_lan_token, hash_lan_token};
+use ai_upcycler_core::security::{generate_lan_token, hash_lan_token, SecurityState};
 use ai_upcycler_core::store::Store;
 use ai_upcycler_core::telemetry::TelemetryBus;
-use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use axum::Router;
 use base64::Engine as _;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -107,11 +107,9 @@ fn verify_lan_token_accepts_exact_token_and_rejects_one_character_mutation() {
         .expect("set token");
 
     assert!(state.enrollments.verify_lan_token(&token));
-    assert!(
-        state
-            .enrollments
-            .verify_lan_token_hash(&hash_lan_token(&token))
-    );
+    assert!(state
+        .enrollments
+        .verify_lan_token_hash(&hash_lan_token(&token)));
 
     let mut mutated = token.clone();
     let last = *mutated.as_bytes().last().expect("token has a payload") as char;
@@ -641,12 +639,10 @@ async fn allowlist_revoked_token_is_unauthorized() {
     let (state, token) = enrolled_lan_state();
     let security = state.security.clone();
     let app = lan_router(state);
-    assert!(
-        security
-            .enrollments
-            .revoke_lan_token("phone-a")
-            .expect("revoke token")
-    );
+    assert!(security
+        .enrollments
+        .revoke_lan_token("phone-a")
+        .expect("revoke token"));
 
     let (status, body) = send_lan(
         app,
@@ -715,18 +711,16 @@ async fn allowlist_loopback_router_still_serves_pairing_session_without_token() 
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let session: Value = serde_json::from_str(&body).expect("json body");
-    assert!(
-        session["pin"]
-            .as_str()
-            .is_some_and(|pin| pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()))
-    );
+    assert!(session["pin"]
+        .as_str()
+        .is_some_and(|pin| pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit())));
 }
 
 // ---- Task 5: LAN listener config and master mDNS advert ------------------
 
-use ai_upcycler_core::api::{DEFAULT_LAN_PORT, LAN_API_ENV, LAN_PORT_ENV, LanApiConfig};
+use ai_upcycler_core::api::{LanApiConfig, DEFAULT_LAN_PORT, LAN_API_ENV, LAN_PORT_ENV};
 use ai_upcycler_core::discovery::mdns::{
-    MASTER_SERVICE_TYPE, MasterServiceInfo, resolve_lan_bind_addr,
+    resolve_lan_bind_addr, MasterServiceInfo, MASTER_SERVICE_TYPE,
 };
 use std::fmt;
 use std::net::Ipv4Addr;
