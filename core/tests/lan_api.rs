@@ -6,16 +6,16 @@
 //! runtime; there are no committed token fixtures or real secrets.
 
 use ai_upcycler_core::api::backend::StubBackend;
-use ai_upcycler_core::api::{router, AppState, HostInfo};
+use ai_upcycler_core::api::{AppState, HostInfo, router};
 use ai_upcycler_core::discovery::mdns::NodeRegistry;
-use ai_upcycler_core::security::{generate_lan_token, hash_lan_token, SecurityState};
+use ai_upcycler_core::security::{SecurityState, generate_lan_token, hash_lan_token};
 use ai_upcycler_core::store::Store;
 use ai_upcycler_core::telemetry::TelemetryBus;
+use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use axum::Router;
 use base64::Engine as _;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -107,9 +107,11 @@ fn verify_lan_token_accepts_exact_token_and_rejects_one_character_mutation() {
         .expect("set token");
 
     assert!(state.enrollments.verify_lan_token(&token));
-    assert!(state
-        .enrollments
-        .verify_lan_token_hash(&hash_lan_token(&token)));
+    assert!(
+        state
+            .enrollments
+            .verify_lan_token_hash(&hash_lan_token(&token))
+    );
 
     let mut mutated = token.clone();
     let last = *mutated.as_bytes().last().expect("token has a payload") as char;
@@ -263,6 +265,15 @@ fn a_missing_ca_clears_lan_tokens_with_enrollments() {
 
 #[tokio::test]
 async fn pairing_response_carries_a_token_and_hashes_every_enrollment_id() {
+    // The enroll response reports LanApiConfig::from_env().port while the
+    // config tests rewrite LAN_PORT_ENV, so this reader needs the same lock.
+    let _lock = lock_lan_env().await;
+    let _restore = RestoreLanEnv {
+        enabled: std::env::var_os(LAN_API_ENV),
+        port: std::env::var_os(LAN_PORT_ENV),
+    };
+    std::env::remove_var(LAN_PORT_ENV);
+
     let dir = temp_dir();
     let security = Arc::new(SecurityState::load_or_generate(&dir));
     let app = router(plain_state().with_security(security.clone()));
@@ -293,7 +304,7 @@ async fn pairing_response_carries_a_token_and_hashes_every_enrollment_id() {
     let token = body["lan_token"].as_str().expect("lan_token").to_string();
     assert!(token.starts_with(TOKEN_PREFIX));
     assert_eq!(token.len(), TOKEN_PREFIX.len() + TOKEN_PAYLOAD_LEN);
-    assert_eq!(body["lan_port"].as_u64(), Some(8090));
+    assert_eq!(body["lan_port"].as_u64(), Some(u64::from(DEFAULT_LAN_PORT)));
     assert_eq!(body["node_id"].as_str(), Some("phone.local."));
     for id in ["phone.local.", "adb:16284c49"] {
         assert!(
@@ -630,10 +641,12 @@ async fn allowlist_revoked_token_is_unauthorized() {
     let (state, token) = enrolled_lan_state();
     let security = state.security.clone();
     let app = lan_router(state);
-    assert!(security
-        .enrollments
-        .revoke_lan_token("phone-a")
-        .expect("revoke token"));
+    assert!(
+        security
+            .enrollments
+            .revoke_lan_token("phone-a")
+            .expect("revoke token")
+    );
 
     let (status, body) = send_lan(
         app,
@@ -702,16 +715,18 @@ async fn allowlist_loopback_router_still_serves_pairing_session_without_token() 
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let session: Value = serde_json::from_str(&body).expect("json body");
-    assert!(session["pin"]
-        .as_str()
-        .is_some_and(|pin| pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit())));
+    assert!(
+        session["pin"]
+            .as_str()
+            .is_some_and(|pin| pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()))
+    );
 }
 
 // ---- Task 5: LAN listener config and master mDNS advert ------------------
 
-use ai_upcycler_core::api::{LanApiConfig, DEFAULT_LAN_PORT, LAN_API_ENV, LAN_PORT_ENV};
+use ai_upcycler_core::api::{DEFAULT_LAN_PORT, LAN_API_ENV, LAN_PORT_ENV, LanApiConfig};
 use ai_upcycler_core::discovery::mdns::{
-    resolve_lan_bind_addr, MasterServiceInfo, MASTER_SERVICE_TYPE,
+    MASTER_SERVICE_TYPE, MasterServiceInfo, resolve_lan_bind_addr,
 };
 use std::fmt;
 use std::net::Ipv4Addr;
