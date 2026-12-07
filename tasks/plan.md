@@ -90,7 +90,7 @@ devices, native builds, or human review stay open even when their tasks are done
 ### Checkpoint: Complete
 - [ ] Full role-reversal demo passes (debug APK exists; no MSIX or two-device run)
 - [ ] All success criteria in the spec are met (six evidence captures missing)
-- [x] Ready for PR/review — PR #133 is open; no merge authorized
+- [x] Ready for PR/review — PR #133 was merged into `main` after explicit user approval; real-device parity remains unverified
 
 ## Current Status (post-Task 17 follow-ups)
 
@@ -117,8 +117,57 @@ separate Metro Android bundle succeeded, and the bundle contains
 the RNW project requires v145, and has no MSBuild/.NET SDK. No physical device
 or emulator image is attached, and the app still uses labelled placeholder
 adapters, so live pairing remains unverified. Legacy Tauri paths are unchanged.
-PR #133 remains open against `origin/main` until a provisioned host supplies the
-role-reversal evidence and the user explicitly approves a merge.
+After explicit user approval, PR #133 was merged into `origin/main` as merge
+commit `9795227051093065599dfedbcd9ff17130b03ef8` at
+`2026-12-01T16:43:23Z`. Conflict-resolution commit `952d21a` reconciled Axum 0.8
+route syntax, sha2 0.11 compatibility, dependency bumps, and regenerated
+lockfiles; follow-up `e69d304` removed redundant pnpm `version` inputs from CI
+and release workflows so `pnpm/action-setup@v6` uses the canonical
+`packageManager` field. All GitHub checks then passed, including frontend,
+core, worker, model I/O, desktop shell, Android debug APK, and AI PR review.
+
+The merge does **not** claim real-device parity: the six role-reversal evidence
+captures are still missing, no physical device or emulator is attached, MSIX
+packaging remains blocked, and the app still uses labelled local adapters.
+Legacy `src/`, `src-tauri/`, and `docs/AGENTS.md` remain untouched.
+
+### Android LAN listener follow-up (2026-12-03, uncommitted)
+
+A physical phone (Redmi Note 9 Pro Max, Android 12) is now attached over
+wireless ADB. Uncommitted work on the existing branch adds the first real
+platform join listener, without changing the legacy tree:
+
+- `apps/mobile/.../LanJoinModule.kt` binds `0.0.0.0:1420`, accepts only
+  `POST /join` with a 64 KB body cap, and forwards each body to JS. Native code
+  never logs or returns the request body; `GET` or any other path returns a
+  native `404 not_found`.
+- The bridge is a pull-based `next()` long-poll, not `NativeEventEmitter`.
+  Emitting `LanJoinRequest` was a silent no-op under this RN 0.85 bridgeless
+  (New Architecture) runtime, so requests stalled until the 15 s timeout.
+- `createLiveMasterJoinEndpoint` reads the app's current cluster state on each
+  join, so a code generated after startup is still redeemable; failures never
+  commit state.
+- `apps/mobile/metro.config.js` resolves pnpm's nested modules
+  (`watchFolders`, `nodeModulesPaths`, `extraNodeModules` for
+  `@babel/runtime`), and the dark-mode title/surface colors are pinned
+  explicitly so the UI is readable with system night mode on.
+- A fast role toggle can call `start()` before the previous `stop()` crosses
+  the bridge. The JS bridge now treats a native `already_running` rejection as
+  that race: it stops once and rebinds, while a genuine bind failure still
+  surfaces as `bind_failed` (both paths unit-tested).
+
+Real-device proof on the final build (APK SHA-256 `7FA95644…AEBA88`): with role
+`Off` port 1420 is closed; tapping to `Master` binds it and the UI shows
+`Master endpoint: http://192.168.1.9:1420`. Probes against that endpoint
+returned `400 invalid_request` for `{}`, `401 unknown_session` for a
+well-formed unknown session, `500 internal_error` for malformed JSON, and
+native `404 not_found` for `GET /join` and `POST /`; no probe token was echoed.
+Interim capture: `D:\ai-upcycler-target\evidence\interim-master-listener.png`
+(not one of the six parity captures).
+
+This is listener-seam evidence only. A `200` join still needs a live QR/OTP
+session and a second device, the six parity captures are still missing, MSIX
+and Windows remain blocked, and the app still uses labelled local adapters.
 
 ## Risks and Mitigations
 
