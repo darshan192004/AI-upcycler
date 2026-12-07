@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseOtpPayload } from '../../../apps/desktop/src/worker/otpPayload';
 import { createClusterState } from './deviceState';
-import { createMasterJoinEndpoint } from './masterJoinEndpoint';
+import {
+  createLiveMasterJoinEndpoint,
+  createMasterJoinEndpoint,
+  type MasterJoinStateSource,
+} from './masterJoinEndpoint';
 import { createMasterPairing, registerMasterPairingSession } from './masterPairing';
 
 const now = new Date('2026-11-29T12:00:00.000Z');
@@ -106,5 +110,77 @@ describe('master join endpoint', () => {
       expect(result.state.sessions[0]?.consumedAt).toBe(now.toISOString());
     }
     expect(JSON.stringify(endpoint.getState())).not.toContain(parsed.rawToken);
+  });
+});
+
+function liveSource(initial = createClusterState()): MasterJoinStateSource & {
+  commits: Parameters<MasterJoinStateSource['commitState']>[0][];
+} {
+  let state = initial;
+  const commits: Parameters<MasterJoinStateSource['commitState']>[0][] = [];
+  return {
+    commits,
+    getState: (): ReturnType<MasterJoinStateSource['getState']> => state,
+    commitState: (next): void => {
+      state = next;
+      commits.push(next);
+    },
+  };
+}
+
+describe('live master join endpoint', () => {
+  it('redeems a pairing code registered after the endpoint was created', async () => {
+    const source = liveSource();
+    const endpoint = createLiveMasterJoinEndpoint(source);
+    const pairing = await createMasterPairing({
+      id: 'late-session',
+      kind: 'otp',
+      endpoint: 'http://192.168.1.24:1420',
+      ttlMs: 60_000,
+      now,
+    });
+    source.commitState(registerMasterPairingSession(source.getState(), pairing.record, now));
+
+    const result = await endpoint.join(
+      {
+        sessionId: 'late-session',
+        rawToken: pairing.payload.rawToken,
+        heartbeat,
+      },
+      now,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(source.commits).toHaveLength(2);
+    expect(source.getState().devices[0]?.deviceId).toBe('desktop-1');
+  });
+
+  it('does not commit a rejected join', async () => {
+    const source = liveSource();
+    const endpoint = createLiveMasterJoinEndpoint(source);
+
+    const result = await endpoint.join({
+      sessionId: 'missing-session',
+      rawToken: 'wrong-token',
+      heartbeat,
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'unknown_session' });
+    expect(source.commits).toHaveLength(0);
+    expect(source.getState().devices).toHaveLength(0);
+  });
+
+  it('does not commit an invalid heartbeat', async () => {
+    const source = liveSource();
+    const endpoint = createLiveMasterJoinEndpoint(source);
+
+    const result = await endpoint.join({
+      sessionId: 'any-session',
+      rawToken: 'any-token',
+      heartbeat: { ...heartbeat, deviceId: '' },
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'invalid_request' });
+    expect(source.commits).toHaveLength(0);
   });
 });
