@@ -28,3 +28,30 @@ export function createMasterJoinEndpoint(
     },
   };
 }
+
+/** Live state owned by the app shell, not captured once at startup. */
+export interface MasterJoinStateSource {
+  getState(): ClusterState;
+  commitState(next: ClusterState): void;
+}
+
+/**
+ * Endpoint adapter for a listener that starts before the first pairing code is
+ * generated. It reads the current state on every join, so a code registered
+ * after the listener started is still redeemable, and commits a successful join
+ * back to the caller. Failures never commit.
+ */
+export function createLiveMasterJoinEndpoint(
+  source: MasterJoinStateSource,
+): MasterJoinEndpoint {
+  return {
+    getState: (): ClusterState => source.getState(),
+    join: async (request: MasterJoinRequest, now: Date = new Date()): Promise<MasterJoinResult> => {
+      const result = await handleMasterJoin(source.getState(), request, now);
+      if (result.ok) {
+        source.commitState(result.state);
+      }
+      return result;
+    },
+  };
+}

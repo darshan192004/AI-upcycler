@@ -263,6 +263,15 @@ fn a_missing_ca_clears_lan_tokens_with_enrollments() {
 
 #[tokio::test]
 async fn pairing_response_carries_a_token_and_hashes_every_enrollment_id() {
+    // The enroll response reports LanApiConfig::from_env().port while the
+    // config tests rewrite LAN_PORT_ENV, so this reader needs the same lock.
+    let _lock = lock_lan_env().await;
+    let _restore = RestoreLanEnv {
+        enabled: std::env::var_os(LAN_API_ENV),
+        port: std::env::var_os(LAN_PORT_ENV),
+    };
+    std::env::remove_var(LAN_PORT_ENV);
+
     let dir = temp_dir();
     let security = Arc::new(SecurityState::load_or_generate(&dir));
     let app = router(plain_state().with_security(security.clone()));
@@ -293,7 +302,7 @@ async fn pairing_response_carries_a_token_and_hashes_every_enrollment_id() {
     let token = body["lan_token"].as_str().expect("lan_token").to_string();
     assert!(token.starts_with(TOKEN_PREFIX));
     assert_eq!(token.len(), TOKEN_PREFIX.len() + TOKEN_PAYLOAD_LEN);
-    assert_eq!(body["lan_port"].as_u64(), Some(8090));
+    assert_eq!(body["lan_port"].as_u64(), Some(u64::from(DEFAULT_LAN_PORT)));
     assert_eq!(body["node_id"].as_str(), Some("phone.local."));
     for id in ["phone.local.", "adb:16284c49"] {
         assert!(
