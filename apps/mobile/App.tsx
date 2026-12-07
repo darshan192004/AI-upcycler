@@ -1,14 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   createClusterState,
   createFetchJoinTransport,
+  createLanJoinHandler,
+  createLiveMasterJoinEndpoint,
   type ClusterState,
   type ModelCatalogState,
 } from '@ai-upcycler/engine-client';
+import { LanListenerError, startLanListener, type LanListener } from '@ai-upcycler/ui';
 import {
   LOCAL_MASTER_DEVICE_ID,
-  LOCAL_MASTER_ENDPOINT,
   LOCAL_REQUEST_ID,
   createLocalDemoChunks,
   createLocalImageGenerator,
@@ -24,6 +26,10 @@ import { createInMemorySecureStore } from './src/worker/credentialStorage';
 type Role = 'off' | 'master' | 'worker';
 type MasterTab = 'pairing' | 'models' | 'chat' | 'images';
 type WorkerTab = 'pairing' | 'chat';
+type LanState =
+  | { status: 'starting' }
+  | { status: 'ready'; endpoint: string }
+  | { status: 'unavailable'; message: string };
 
 const ROLES: Role[] = ['off', 'master', 'worker'];
 const MASTER_TABS: { id: MasterTab; label: string }[] = [
@@ -51,6 +57,57 @@ export default function App() {
     models: [],
     activePlan: null,
   }));
+  const [lanState, setLanState] = useState<LanState>({ status: 'starting' });
+
+  const clusterRef = useRef<ClusterState>(cluster);
+  const setClusterState = useCallback((next: ClusterState): void => {
+    clusterRef.current = next;
+    setCluster(next);
+  }, []);
+  const joinHandler = useMemo(
+    () =>
+      createLanJoinHandler(
+        createLiveMasterJoinEndpoint({
+          getState: (): ClusterState => clusterRef.current,
+          commitState: setClusterState,
+        }),
+      ),
+    [setClusterState],
+  );
+
+  useEffect(() => {
+    if (role !== 'master') return;
+    let cancelled = false;
+    let started: LanListener | null = null;
+    setLanState({ status: 'starting' });
+    void (async (): Promise<void> => {
+      try {
+        const listener = await startLanListener(joinHandler);
+        if (cancelled) {
+          await listener.stop();
+          return;
+        }
+        started = listener;
+        setLanState({
+          status: 'ready',
+          endpoint: `http://${listener.status.address}:${listener.status.port}`,
+        });
+      } catch (error) {
+        if (cancelled) return;
+        setLanState({
+          status: 'unavailable',
+          message:
+            error instanceof LanListenerError
+              ? error.message
+              : 'The LAN join listener is unavailable.',
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void started?.stop();
+    };
+  }, [joinHandler, role]);
 
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
@@ -92,7 +149,9 @@ export default function App() {
         <Text style={styles.roleText}>{role}</Text>
       </Pressable>
       <Text style={styles.hint}>
-        Local demo shell. Pairing needs a platform listener; no device evidence is produced.
+        {role === 'master'
+          ? 'Pairing uses this device’s LAN address. Keep both devices on the same network.'
+          : 'Tap the role button to start. Pairing is LAN-only.'}
       </Text>
 
       {role === 'master' && (
@@ -114,13 +173,22 @@ export default function App() {
               </Pressable>
             ))}
           </View>
-          {masterTab === 'pairing' && (
+          {masterTab === 'pairing' && lanState.status === 'ready' && (
             <MasterScreen
-              masterEndpoint={LOCAL_MASTER_ENDPOINT}
-              onStateChange={setCluster}
+              masterEndpoint={lanState.endpoint}
+              onStateChange={setClusterState}
               runtime={runtime}
               state={cluster}
             />
+          )}
+          {masterTab === 'pairing' && lanState.status !== 'ready' && (
+            <View style={styles.listener}>
+              <Text accessibilityRole="alert" style={styles.listenerText}>
+                {lanState.status === 'starting'
+                  ? 'Starting the LAN join listener…'
+                  : lanState.message}
+              </Text>
+            </View>
           )}
           {masterTab === 'models' && (
             <ModelsScreen
@@ -174,6 +242,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: {
+    backgroundColor: '#FFFFFF',
     flex: 1,
     padding: 16,
   },
@@ -182,6 +251,13 @@ const styles = StyleSheet.create({
     marginTop: 12,
     textAlign: 'center',
   },
+  listener: {
+    padding: 24,
+  },
+  listenerText: {
+    color: '#B91C1C',
+    fontSize: 15,
+  },
   pressed: {
     opacity: 0.8,
   },
@@ -189,10 +265,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'center',
     borderRadius: 12,
+    elevation: 3,
+    justifyContent: 'center',
     marginTop: 24,
     minHeight: 56,
-    justifyContent: 'center',
     minWidth: 200,
+    paddingHorizontal: 24,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
   },
   roleContent: {
     flex: 1,
@@ -234,6 +316,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   title: {
+    color: '#111827',
     fontSize: 28,
     fontWeight: '700',
     textAlign: 'center',

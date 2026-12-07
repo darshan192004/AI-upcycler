@@ -12,9 +12,6 @@ import type { ImageSize } from '@ai-upcycler/ui';
 /** One request id is reused for the local demo stream (accepted Task 13 tradeoff). */
 export const LOCAL_REQUEST_ID = 'local-chat';
 
-/** Placeholder only: replace with the master device's actual LAN address. */
-export const LOCAL_MASTER_ENDPOINT = 'http://192.168.1.24:1420';
-
 /** Local identity used by the placeholder catalog and demo chunk attribution. */
 export const LOCAL_MASTER_DEVICE_ID = 'local-master';
 
