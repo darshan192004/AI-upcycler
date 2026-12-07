@@ -474,17 +474,58 @@ expected), `pnpm verify:env` (0, `nativeSmoke: blocked`). The earlier "secret
 scan 0 hits" entries mean 0 real-looking credentials; a broad regex also sees
 12 synthetic fixture markers in legacy Rust/Kotlin tests and a legacy plan doc,
 and 0 hits in replacement paths. Legacy `src/`, `src-tauri/` and `docs/AGENTS.md`
-remain unchanged. PR #133 remains open against `origin/main`; no merge is
-authorized.
+remain unchanged. After explicit user approval and all green checks, PR #133
+was merged into `origin/main` as `9795227051093065599dfedbcd9ff17130b03ef8`.
+
+- `952d21a` — resolved PR #133 conflicts with `origin/main`: Axum 0.8 `{id}` /
+  `{provider}` route syntax, sha2 0.11 hex formatting, upstream dependency
+  bumps, regenerated `Cargo.lock` / `pnpm-lock.yaml`, and the merged
+  `package.json` script/workspace set.
+- `e69d304` — removed redundant `version` inputs from `pnpm/action-setup@v6`
+  in `ci.yml` and `release.yml`. CI had failed because `version: 9` /
+  `version: 8` conflicted with `packageManager: pnpm@9.15.9`; the action's own
+  docs require omitting `version` when `packageManager` is present. A one-off
+  guard confirmed both duplicate declarations before the fix and canonical
+  configuration afterward.
+
+- 2026-12-03 — Android LAN join listener seam (uncommitted on the existing
+  branch; no new PR): `LanJoinModule.kt` binds `0.0.0.0:1420`, accepts only
+  `POST /join` with a 64 KB cap, and forwards the body to JS without logging
+  it; other methods/paths get a native `404 not_found`. RN 0.85 bridgeless
+  silently drops `NativeEventEmitter` dispatch, so the bridge uses a
+  pull-based `next()` long-poll and a duplicate poll displaces a stale JS
+  context instead of deadlocking it. `createLiveMasterJoinEndpoint` reads the
+  app's current state per join so late-generated codes remain redeemable.
+  `apps/mobile/metro.config.js` resolves pnpm's nested modules, and the UI
+  pins light surfaces plus explicit text colors for system night mode. A fast
+  role toggle that races the previous `stop()` is handled explicitly: the
+  native `already_running` rejection triggers one stop-and-rebind, while a
+  genuine bind failure still reports `bind_failed`.
+
+  Real-phone proof (Redmi Note 9 Pro Max, Android 12; APK SHA-256
+  `7FA95644…AEBA88`, final JS confirmed in the Metro bundle): role `Off`
+  leaves port 1420 closed; tapping `Master` binds it and shows
+  `Master endpoint: http://192.168.1.9:1420`. Probes returned
+  `400 invalid_request` (`{}`), `401 unknown_session` (well-formed unknown
+  session), `500 internal_error` (malformed JSON), and native `404` for
+  `GET /join` and `POST /`; no probe token or session id appeared in any
+  response or in logcat. Interim capture:
+  `D:\ai-upcycler-target\evidence\interim-master-listener.png` (not one of the
+  six parity captures).
+
+  Fresh gates: `pnpm typecheck` 0, `pnpm lint` 0, `pnpm test` 30 files / 269
+  tests, `git diff --check` 0, and 0 conflict-marker or secret-pattern hits in
+  changed files. A `200` join still needs a live QR/OTP session and a second
+  device; the six parity captures, MSIX, and Windows remain blocked.
 
 ## Checkpoint: Complete
 - [ ] Full role-reversal demo passes.
 - [ ] All success criteria in the spec are met.
-- [x] Ready for PR/review — PR #133 is the open review surface; this is not a
-  merge approval.
+- [x] Ready for PR/review — PR #133 was merged after explicit user approval;
+  this does not claim real-device parity.
 
 The first two checkpoints above stay unchecked: the two-device role-reversal
 run and the six evidence captures require a provisioned host with a real device
 and the Windows toolchain. The debug APK exists, but MSIX packaging and live
-pairing remain blocked on this host. PR #133 must not be merged before those
-gates and explicit user approval.
+pairing remain blocked on this host. PR #133 was merged with all required CI
+checks green; the merge covers the device-free implementation only.
