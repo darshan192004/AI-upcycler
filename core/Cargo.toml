@@ -29,7 +29,7 @@ bytes = "1"
 # does (`Issuer::from_ca_cert_pem`); without it only fresh CAs can issue certs.
 rcgen = { version = "0.14.10", features = ["x509-parser"] }
 sha2 = "0.11"
-sysinfo = "0.39"
+sysinfo = "0.40"
 base64 = "0.22"
 rand = "0.8"
 subtle = "2.6"
