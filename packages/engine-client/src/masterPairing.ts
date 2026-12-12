@@ -1,6 +1,11 @@
 import type { PairingKind, PairingSession } from '@ai-upcycler/protocol';
 import type { ClusterState } from './deviceState';
-import { createPairingSession, revokeSession, type PairingRecord } from './pairingSession';
+import {
+  createPairingSession,
+  randomHex,
+  revokeSession,
+  type PairingRecord,
+} from './pairingSession';
 
 /** Wire formats already accepted by the mobile QR and desktop OTP workers. */
 export const MASTER_QR_SCHEMA = 1 as const;
@@ -114,9 +119,7 @@ export function normalizeMasterEndpoint(value: string): string {
 
 /** Opaque, non-secret session id used only to look up the stored hash. */
 export function createPairingId(prefix: string): string {
-  const bytes = new Uint8Array(6);
-  globalThis.crypto.getRandomValues(bytes);
-  return `${prefix}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  return `${prefix}-${randomHex(6)}`;
 }
 
 /**

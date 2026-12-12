@@ -529,3 +529,40 @@ run and the six evidence captures require a provisioned host with a real device
 and the Windows toolchain. The debug APK exists, but MSIX packaging and live
 pairing remain blocked on this host. PR #133 was merged with all required CI
 checks green; the merge covers the device-free implementation only.
+
+## Dependency PR Sweep (2026-12-07)
+- Merged every open dependency PR; gh pr list --state open now returns 0.
+- #144 prettier `2.8.8` -> `3.10.1`: resolved conflicts in
+  `apps/desktop/package.json`, `apps/mobile/package.json`, and
+  `pnpm-lock.yaml` against `main`, regenerated the lockfile, and passed
+  `pnpm typecheck` 0, `pnpm lint` 0, `pnpm test` 30 files / 269 tests.
+  Merge commit `2ea7197`.
+- #138 sysinfo `0.39.6` -> `0.40.5`: adapted the fallible
+  `System::new()`, `Networks::new_with_refreshed_list()`, and
+  `System::host_name()` call sites while preserving no-panic/None-on-failure
+  behavior. All CI checks green. Merge commit `98581a5`.
+
+## Stitch V2 UI reimplementation (2026-12-08)
+- [x] Rebuilt shared V2 design system in `packages/ui/src/v2/` and rewired desktop/mobile shells to V2 panels while keeping pairing/models/chat/images/role flows reachable.
+- [x] Restyled leftover light-theme pairing/image components to V2 tokens (`QrScanner`, `OtpForm`, mobile/desktop `PairingScreen`, `ImagesScreen` text cleanup) and fixed `surfaceContainer` token usage.
+- [x] Playwright verification path: Playwright MCP is configured in `C:\Users\darsh\.config\opencode\opencode.json` (`npx -y @playwright/mcp@latest`) but not exposed as a Code Mode namespace in this session; verified references with Playwright (Edge headless) via local runtime. Static ref server: `http://127.0.0.1:4173/` (`D:\ai-upcycler-target\design\stitch-v2\serve.cjs`). Evidence screenshots: `D:\ai-upcycler-target\evidence\stitch-render\check-*.png` and `cmp-*.png`.
+- [x] Gates: `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm test` PASS (30 files, 269 tests).
+- [ ] RN Windows/mobile visual parity on real devices/emulators (blocked: no Windows RN toolchain/MSBuild on host; no ADB device connected; Playwright cannot render RN native apps).
+- [ ] Commit on branch + PR with green CI after user confirms scope.
+
+## Device E2E + pairing fix + live telemetry (2026-12-12)
+- [x] Mobile app runs on physical Redmi Note 9 Pro Max over USB ADB (serial `16284c49`). Fixed blank-screen crash `View config getter callback for component RCTText` — root cause: Metro resolved two copies of react-native/React (app vs `packages/ui` pnpm copies). Fixed via singleton pinning (`extraNodeModules` + `resolveRequest`) in `apps/mobile/metro.config.js`; same pattern applied to `apps/desktop/metro.config.js` (plus RNW-entry mapping and `react-native/*` subpath override redirect so the Windows bundle builds: 5.52 MB via Metro on :8082, contains `ClusterDesktop` + V2 UI).
+- [x] Desktop Jest fixed (was failing to start): added pnpm-aware `transformIgnorePatterns` (mirrors mobile) and scoped `testMatch` to `__tests__/` (src suites are Vitest). Desktop App render test PASS.
+- [x] **Pairing was broken on device** (`A pairing code could not be created`): root cause `globalThis.crypto` is undefined in Hermes (no `getRandomValues`, no `subtle.digest`) — passed in Node tests, throws on device. Fixed in `packages/engine-client/src/pairingSession.ts`: pure-TS SHA-256 fallback (known-vector tested), entropy fallback, and optional native `SecureRandom` provider (`setNativeRandomHexProvider`). `masterPairing.createPairingId` now uses the shared `randomHex`.
+- [x] **Live telemetry (no fabricated numbers on mobile):** `LanJoinModule.getDeviceMetrics` (battery level/charging via sticky broadcast, total/avail memory, TrafficStats counters, first plausible thermal zone °C, uptime) polled every 2s by `apps/mobile/src/deviceMetrics.ts` (`useLiveDeviceMetrics`). Worker + Telemetry panels show real battery %, free RAM, measured RX Mbps, thermal (37.0°C on device), measured coordinator RTT trace, and a live updated timestamp. Worker-join panel Memory/Link now comes from the same live source (5852 MB total RAM observed). Unavailable values render `—`, never invented.
+- [x] **Full mobile UI tour driven on-device** via a temporary accessibility tapper (added for E2E on MIUI, which denies shell/scrcpy input injection with `INJECT_EVENTS`; harness **removed before commit**, clean rebuild verified): Worker/Models/Images/Telemetry/Chat/Settings tabs, Images size chips + empty-generate guard, Chat empty-send guard, role cycles off→master→worker→off→master with LAN listener start/stop verified from the laptop (200/400 responses in master, unreachable otherwise), DeviceList role changes, Unpair.
+- [x] **Real LAN pairing joins from this laptop** (scripted worker, phone as master): QR generated on phone → decoded from screenshot in memory (QR images deleted after use; tokens never persisted/logged) → `POST /join` 200 `{ok:true,deviceId}` ×3 (`laptop-worker-e2e-001` fallback entropy, `-002/-003` native SecureRandom); replay rejected 409 duplicate; bogus session 401 `unknown_session`; empty body 400. Paired device shown healthy on phone; unpair revokes it.
+- [x] **Real LLM generation on this laptop:** llama.cpp b12977 + Qwen2.5-0.5B-Instruct GGUF Q4_K_M under `D:\ai-upcycler-target\` — CLI answered correctly (10.2 t/s) and `llama-server` `/v1/chat/completions` returned a haiku in 0.74s (evidence: `llm-http-result.json`). This proves the inference workload these apps orchestrate; the apps themselves still use demo chunk/image adapters in the shell (see below).
+- [x] `MainActivity` keeps the screen on while foregrounded (cluster node must stay reachable).
+- [x] Gates: `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm test` PASS (30 files, 270 tests incl. new no-WebCrypto pairing test), mobile Jest 68/68 PASS, desktop Jest 1/1 PASS.
+- [ ] Desktop RN-Windows native runtime E2E still blocked on this host: project targets VS2026 v145 toolset; no dotnet/msbuild/VS installed, non-admin shell, C: 8.5 GB free. Desktop proved to bundle + render-test level; native launch needs a provisioned Windows host/CI.
+- [ ] Desktop telemetry is still demo-valued (no Windows metrics bridge yet); mobile is live. Wire RNW native metrics next.
+- [ ] Chat/Images generation in-app still uses labelled demo adapters (`createLocalDemoChunks`, 1×1 demo PNG, Images test mode). Next: point Chat at a real local/cloud endpoint (e.g. llama-server/OpenAI-compatible) and Images at a real provider with a stored key; keep honest labelling until then.
+- [ ] Camera QR scan on the worker join panels is not mounted (manual paste of the copyable payload works); mount the scanner (mobile `QrScanner`/desktop equivalent) to complete scan-to-join.
+- [ ] Text entry (chat prompt, image prompt, pairing-code paste) was not automatable through the gesture-only tapper; flows are covered by Jest/component tests but not typed on-device. Add accessibility `ACTION_SET_TEXT` support to the test harness if reintroduced.
+- [ ] Note: a stale `TapService` entry may remain in the phone's secure accessibility settings after the harness removal; harmless (service class no longer exists) — toggle it off in Settings > Accessibility if prompted.

@@ -4,6 +4,7 @@ import {
   createPairingSession,
   isExpired,
   revokeSession,
+  sha256Hex,
   verifyToken,
   type PairingRecord,
 } from './pairingSession';
@@ -182,6 +183,30 @@ describe('consumePairingSession', () => {
     });
     expect(revokedResult).toEqual({ ok: false, code: 'revoked' });
     expect(revoked.consumedAt).toBeUndefined();
+  });
+
+  it('works without WebCrypto (Hermes has no globalThis.crypto)', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    try {
+      // FIPS 180-4 known vector: SHA-256("abc").
+      expect(await sha256Hex('abc')).toBe(
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      );
+      const created = await createPairingSession({
+        id: 'session-no-webcrypto',
+        kind: 'qr',
+        ttlMs: 60_000,
+        now,
+      });
+      expect(created.rawToken).toMatch(/^[0-9a-f]{32}$/);
+      expect(await verifyToken(created.record, created.rawToken, now)).toBe(true);
+      expect(await verifyToken(created.record, 'wrong-token', now)).toBe(false);
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, 'crypto', descriptor);
+      }
+    }
   });
 
   it('returns only typed codes on failure, never the presented raw token', async () => {

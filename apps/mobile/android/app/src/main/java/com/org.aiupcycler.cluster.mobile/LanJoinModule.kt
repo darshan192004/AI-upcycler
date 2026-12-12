@@ -1,5 +1,12 @@
 package org.aiupcycler.cluster.mobile
 
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.TrafficStats
+import android.os.BatteryManager
+import android.os.SystemClock
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -7,8 +14,10 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.WritableMap
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.SecureRandom
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -116,6 +125,88 @@ class LanJoinModule(private val reactContext: ReactApplicationContext) :
       waitingForRequest = promise
     }
     stale?.resolve(null)
+  }
+
+  /** Cryptographically secure random hex (pairing tokens). Never logs output. */
+  @ReactMethod
+  fun randomHex(byteCount: Int, promise: Promise) {
+    try {
+      val bytes = ByteArray(byteCount.coerceIn(1, 64))
+      SecureRandom().nextBytes(bytes)
+      promise.resolve(bytes.joinToString("") { "%02x".format(it) })
+    } catch (error: Exception) {
+      promise.reject("random_failed", "Secure random generation failed.", error)
+    }
+  }
+
+  /**
+   * Real, live device metrics for the telemetry UI: battery level/charging
+   * (sticky battery broadcast), memory totals (ActivityManager), device-wide
+   * network byte counters since boot (TrafficStats; JS derives a rate), and
+   * the first plausible thermal-zone temperature when the kernel exposes one
+   * (absent on some OEM builds — then the key is omitted, never fabricated).
+   */
+  @ReactMethod
+  fun getDeviceMetrics(promise: Promise) {
+    try {
+      val result = Arguments.createMap()
+
+      val batteryIntent =
+          reactContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+      if (batteryIntent != null) {
+        val level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level >= 0 && scale > 0) {
+          result.putDouble("batteryLevel", level * 100.0 / scale)
+        }
+        val status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        result.putBoolean(
+            "batteryCharging",
+            status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL,
+        )
+      }
+
+      val activityManager =
+          reactContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+      if (activityManager != null) {
+        val info = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(info)
+        result.putDouble("totalMemBytes", info.totalMem.toDouble())
+        result.putDouble("availMemBytes", info.availMem.toDouble())
+      }
+
+      val rxBytes = TrafficStats.getTotalRxBytes()
+      if (rxBytes >= 0) {
+        result.putDouble("rxBytes", rxBytes.toDouble())
+      }
+      val txBytes = TrafficStats.getTotalTxBytes()
+      if (txBytes >= 0) {
+        result.putDouble("txBytes", txBytes.toDouble())
+      }
+
+      readThermalCelsius()?.let { result.putDouble("thermalCelsius", it) }
+      result.putDouble("uptimeMs", SystemClock.uptimeMillis().toDouble())
+      promise.resolve(result)
+    } catch (error: Exception) {
+      promise.reject("metrics_failed", "Could not read device metrics.", error)
+    }
+  }
+
+  private fun readThermalCelsius(): Double? {
+    for (zone in 0 until 16) {
+      try {
+        val text = File("/sys/class/thermal/thermal_zone$zone/temp").readText().trim()
+        val milliCelsius = text.toIntOrNull() ?: continue
+        val celsius = milliCelsius / 1000.0
+        if (celsius in 5.0..120.0) {
+          return celsius
+        }
+      } catch (_: Exception) {
+        continue
+      }
+    }
+    return null
   }
 
   override fun invalidate() {

@@ -1,5 +1,6 @@
-import { useState, type ReactElement } from 'react';
+﻿import { useState, type ReactElement } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { V2Text, v2Colors, v2Radius, v2Space } from '@ai-upcycler/ui';
 import QrScanner from '../components/QrScanner';
 import { clearCredential, type SecureStore } from '../worker/credentialStorage';
 import {
@@ -72,13 +73,15 @@ export default function PairingScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Join as worker</Text>
-      <Text style={styles.detail}>Device: {device.name}</Text>
-      <Text style={styles.detail}>
+      <V2Text variant="headline-md">Join as worker</V2Text>
+      <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+        Device: {device.name}
+      </V2Text>
+      <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
         Memory: {Math.round(device.ramBytes / 1_000_000)} MB · Link: {device.bandwidthMbps} Mbps
-      </Text>
+      </V2Text>
       <QrScanner captureQr={captureQr} disabled={status === 'joining'} onScan={handleScan} />
-      {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" />}
+      {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" color={v2Colors.primary} />}
       {message.length > 0 && (
         <Text accessibilityRole="alert" style={styles.message}>
           {message}
@@ -86,12 +89,10 @@ export default function PairingScreen({
       )}
       {sessionId !== null && (
         <View style={styles.paired}>
-          <Text style={styles.detail}>Paired session: {sessionId}</Text>
-          <Text
-            accessibilityRole="button"
-            onPress={handleForget}
-            style={styles.forget}
-          >
+          <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+            Paired session: {sessionId}
+          </V2Text>
+          <Text accessibilityRole="button" onPress={handleForget} style={styles.forget}>
             Forget saved pairing
           </Text>
         </View>
@@ -102,32 +103,27 @@ export default function PairingScreen({
 
 const styles = StyleSheet.create({
   container: {
-    padding: 24,
-  },
-  detail: {
-    color: '#4B5563',
-    fontSize: 15,
-    marginTop: 6,
+    gap: v2Space.xs,
+    padding: v2Space.lg,
   },
   forget: {
-    color: '#B91C1C',
-    fontSize: 15,
-    marginTop: 12,
+    color: v2Colors.error,
+    fontSize: 14,
+    marginTop: v2Space.md,
   },
   message: {
-    color: '#1D4ED8',
-    fontSize: 15,
-    marginTop: 16,
+    color: v2Colors.primary,
+    fontSize: 14,
+    marginTop: v2Space.md,
   },
   paired: {
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
+    backgroundColor: v2Colors.surfaceCard,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.md,
     borderWidth: 1,
-    marginTop: 16,
-    padding: 12,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
+    gap: v2Space.xs,
+    marginTop: v2Space.md,
+    padding: v2Space.md,
   },
 });
+
