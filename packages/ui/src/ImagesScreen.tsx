@@ -1,14 +1,8 @@
 import { useState, type ReactElement } from 'react';
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ImageGenerationState, ImageResultView, ImageSize } from './imagesState';
+import { Button, V2Text } from './v2/surfaces';
+import { v2Colors, v2Fonts, v2Radius, v2Space, withAlpha } from './v2/tokens';
 
 const SIZES: readonly ImageSize[] = ['1024x1024', '1024x1536', '1536x1024'];
 const MISSING_KEY_MESSAGE = 'No provider key is stored. Add one in Settings first.';
@@ -41,10 +35,10 @@ export default function ImagesScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Cloud images</Text>
+      <V2Text variant="headline-md">Cloud images</V2Text>
       {testMode && (
         <Text accessibilityRole="alert" style={styles.testMode}>
-          Test mode — synthetic image, no real credential used.
+          Test mode - synthetic image, no real credential used.
         </Text>
       )}
       {!testMode && !hasKey && (
@@ -53,23 +47,30 @@ export default function ImagesScreen({
         </Text>
       )}
 
-      <Text accessibilityLabel="Image size" style={styles.label}>
-        Size
-      </Text>
+      <V2Text variant="label-md" color={v2Colors.onSurfaceVariant} style={styles.label}>
+        SIZE
+      </V2Text>
       <View accessibilityLabel="Image size options" style={styles.sizes}>
-        {SIZES.map((option) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Size ${option}`}
-            accessibilityState={{ selected: option === size }}
-            disabled={generating}
-            key={option}
-            onPress={(): void => setSize(option)}
-            style={[styles.sizeButton, option === size && styles.sizeButtonActive]}
-          >
-            <Text style={styles.sizeText}>{option}</Text>
-          </Pressable>
-        ))}
+        {SIZES.map((option) => {
+          const selected = option === size;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Size ${option}`}
+              accessibilityState={{ selected }}
+              disabled={generating}
+              key={option}
+              onPress={(): void => setSize(option)}
+              style={[
+                styles.sizeButton,
+                selected && styles.sizeButtonActive,
+                generating && styles.disabled,
+              ]}
+            >
+              <Text style={[styles.sizeText, selected && styles.sizeTextActive]}>{option}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <TextInput
@@ -77,19 +78,18 @@ export default function ImagesScreen({
         editable={!generating}
         multiline
         onChangeText={setPrompt}
-        placeholder="Describe the image…"
+        placeholder="Describe the image..."
+        placeholderTextColor={v2Colors.outline}
         style={styles.input}
         value={prompt}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Generate image"
+      <Button
         disabled={generating || prompt.trim().length === 0}
+        label={generating ? 'Generating...' : 'Generate'}
         onPress={submit}
-        style={styles.button}
-      >
-        <Text style={styles.buttonText}>{generating ? 'Generating…' : 'Generate'}</Text>
-      </Pressable>
+        style={styles.generate}
+        variant="primary"
+      />
 
       {state.error !== null && (
         <Text accessibilityRole="alert" style={styles.error}>
@@ -98,13 +98,15 @@ export default function ImagesScreen({
       )}
 
       {result !== null && (
-        <View accessibilityLabel="Generated image preview">
+        <View accessibilityLabel="Generated image preview" style={styles.previewBlock}>
           <Image
             accessibilityLabel={`Generated image from ${result.model}`}
             source={{ uri: `data:${result.mimeType};base64,${result.base64}` }}
             style={styles.preview}
           />
-          <Text style={styles.caption}>{result.model}</Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            {result.model}
+          </V2Text>
         </View>
       )}
     </ScrollView>
@@ -112,78 +114,78 @@ export default function ImagesScreen({
 }
 
 const styles = StyleSheet.create({
-  button: {
-    alignItems: 'center',
-    backgroundColor: '#5B8CFF',
-    borderRadius: 8,
-    marginTop: 12,
-    minHeight: 44,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  caption: {
-    color: '#6B7280',
-    fontSize: 13,
-    marginTop: 8,
-  },
   container: {
-    padding: 24,
+    gap: v2Space.md,
+    paddingVertical: v2Space.md,
+  },
+  disabled: {
+    opacity: 0.5,
   },
   error: {
-    color: '#B91C1C',
-    fontSize: 15,
-    marginTop: 12,
+    color: v2Colors.onErrorContainer,
+    fontSize: 14,
+  },
+  generate: {
+    alignSelf: 'flex-start',
+    marginTop: v2Space.xs,
   },
   input: {
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
     borderWidth: 1,
+    color: v2Colors.onSurface,
+    fontFamily: v2Fonts.body,
+    fontSize: 14,
     minHeight: 96,
-    padding: 12,
+    padding: v2Space.md,
+    textAlignVertical: 'top',
   },
   label: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginTop: 20,
+    marginTop: v2Space.xs,
   },
   preview: {
     aspectRatio: 1,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 12,
-    marginTop: 20,
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.md,
+    borderWidth: 1,
+    marginBottom: v2Space.sm,
     width: '100%',
   },
+  previewBlock: {
+    gap: v2Space.xs,
+    marginTop: v2Space.md,
+  },
   sizeButton: {
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
+    alignItems: 'center',
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
     borderWidth: 1,
-    marginRight: 8,
-    minHeight: 44,
-    paddingHorizontal: 12,
+    justifyContent: 'center',
+    minHeight: 36,
+    paddingHorizontal: v2Space.md,
   },
   sizeButtonActive: {
-    backgroundColor: '#EEF2FF',
-    borderColor: '#5B8CFF',
+    backgroundColor: v2Colors.primaryContainer,
+    borderColor: withAlpha(v2Colors.primary, 0.5),
   },
   sizeText: {
-    color: '#1F2937',
-    fontSize: 13,
-    lineHeight: 42,
+    color: v2Colors.onSurfaceVariant,
+    fontFamily: v2Fonts.mono,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  sizeTextActive: {
+    color: v2Colors.onPrimaryContainer,
   },
   sizes: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 8,
+    gap: v2Space.sm,
   },
   testMode: {
-    color: '#1D4ED8',
+    color: v2Colors.onSuccessContainer,
     fontSize: 14,
-    marginTop: 8,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
   },
 });

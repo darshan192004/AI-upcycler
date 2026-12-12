@@ -195,3 +195,27 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   native engine strategy, default model/vision model.
 - Any answer that expands OS scope beyond Android + Windows requires spec change
   and human approval first.
+
+## Device E2E findings (2026-12-12)
+
+- Mobile (physical device, USB ADB): V2 shell renders and every tab/button was
+  driven end-to-end. Two load-bearing fixes landed: (1) Metro singleton pinning
+  for react/react-native (duplicate pnpm copies broke Fabric `RCTText` views;
+  desktop config additionally maps bare `react-native` to the RNW entry and
+  redirects `react-native/*` subpaths to RNW overrides, after which the
+  Windows bundle builds); (2) pairing crypto must not assume WebCrypto —
+  Hermes lacks `globalThis.crypto` entirely, so token generation/hash now fall
+  back to a tested pure-TS SHA-256 + entropy mix, preferring native
+  `SecureRandom` when the host registers it (Android does via
+  `LanJoin.randomHex`).
+- Telemetry is live on mobile via `LanJoin.getDeviceMetrics` (battery, memory,
+  TrafficStats-derived RX rate, thermal-zone temperature when exposed,
+  measured coordinator RTT). No fabricated gauges remain on mobile; desktop
+  panels still show demo values until a Windows metrics bridge exists.
+- Real LAN joins verified phone-as-master from the laptop (200 ×3, replay and
+  bogus-session rejections correct, unpair revokes). Remaining product gaps:
+  in-app chat/images still run labelled demo adapters, camera QR scan is not
+  mounted on join panels (paste fallback works), and desktop native runtime
+  needs a VS2026 v145 host (this machine: no dotnet/msbuild, non-admin,
+  C: 8.5 GB free). See `tasks/todo.md` (2026-12-12 section) for the full
+  evidence list and follow-ups.

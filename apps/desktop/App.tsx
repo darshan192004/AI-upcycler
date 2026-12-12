@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   createClusterState,
   createFetchJoinTransport,
@@ -7,45 +7,60 @@ import {
   type ModelCatalogState,
 } from '@ai-upcycler/engine-client';
 import {
+  DesktopShell,
+  V2Text,
+  v2Colors,
+  v2Space,
+  type DesktopRoute,
+} from '@ai-upcycler/ui';
+import {
   LOCAL_MASTER_DEVICE_ID,
   LOCAL_MASTER_ENDPOINT,
   LOCAL_REQUEST_ID,
-  createLocalDemoChunks,
+  createLlmChatChunks,
   createLocalImageGenerator,
   createLocalRuntimeController,
 } from './src/localAdapters';
 import ChatScreen from './src/screens/ChatScreen';
-import ImagesScreen from './src/screens/ImagesScreen';
-import MasterScreen from './src/screens/MasterScreen';
-import ModelsScreen from './src/screens/ModelsScreen';
 import PairingScreen from './src/screens/PairingScreen';
+import {
+  LoopbackApiPanel,
+  ModelsImagesPanel,
+  SettingsPanel,
+  TensorControlPanel,
+  TopologyPanel,
+  WorkbenchPanel,
+} from './src/v2/panels';
 import { createInMemorySecretStore } from './src/worker/credentialStorage';
 
 type Role = 'off' | 'master' | 'worker';
-type MasterTab = 'pairing' | 'models' | 'chat' | 'images';
-type WorkerTab = 'pairing' | 'chat';
 
 const ROLES: Role[] = ['off', 'master', 'worker'];
-const MASTER_TABS: { id: MasterTab; label: string }[] = [
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'models', label: 'Models' },
-  { id: 'chat', label: 'Chat' },
-  { id: 'images', label: 'Images' },
-];
-const WORKER_TABS: { id: WorkerTab; label: string }[] = [
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'chat', label: 'Chat' },
-];
-const COLORS: Record<Role, string> = {
-  off: '#9CA3AF',
-  master: '#5B8CFF',
-  worker: '#34D399',
+
+const ROLE_LABELS: Record<Role, string> = {
+  off: 'OFF',
+  master: 'MASTER',
+  worker: 'WORKER',
+};
+
+const ROLE_COLORS: Record<Role, string> = {
+  off: v2Colors.outline,
+  master: v2Colors.primary,
+  worker: v2Colors.secondary,
+};
+
+const SCREEN_TITLES: Record<DesktopRoute, string> = {
+  tensor: 'TENSOR CONTROL',
+  workbench: 'AI WORKBENCH',
+  models: 'GGUF MODELS',
+  topology: 'CLUSTER TOPOLOGY',
+  api: 'LOOPBACK API',
+  settings: 'SETTINGS',
 };
 
 export default function App() {
   const [role, setRole] = useState<Role>('off');
-  const [masterTab, setMasterTab] = useState<MasterTab>('pairing');
-  const [workerTab, setWorkerTab] = useState<WorkerTab>('pairing');
+  const [route, setRoute] = useState<DesktopRoute>('tensor');
   const [cluster, setCluster] = useState<ClusterState>(createClusterState);
   const [catalog, setCatalog] = useState<ModelCatalogState>(() => ({
     models: [],
@@ -66,169 +81,120 @@ export default function App() {
     [],
   );
   const chunksFor = useCallback(
-    (_prompt: string) => createLocalDemoChunks(catalog.activePlan, LOCAL_REQUEST_ID),
-    [catalog.activePlan],
+    (prompt: string) => createLlmChatChunks(prompt, LOCAL_REQUEST_ID),
+    [],
   );
-  const dispatchCommands = useCallback(async (): Promise<void> => undefined, []);
 
   const advanceRole = useCallback(() => {
     setRole((current) => ROLES[(ROLES.indexOf(current) + 1) % ROLES.length] ?? 'off');
   }, []);
 
+  const roleLabel = ROLE_LABELS[role];
+
+  const renderBody = (): ReactElement => {
+    switch (route) {
+      case 'tensor':
+        return (
+          <TensorControlPanel
+            catalog={catalog}
+            cluster={cluster}
+            oauthConnected={false}
+            roleLabel={roleLabel}
+          />
+        );
+      case 'workbench':
+        return (
+          <WorkbenchPanel>
+            <ChatScreen
+              chunksFor={chunksFor}
+              plan={catalog.activePlan}
+              requestId={LOCAL_REQUEST_ID}
+            />
+          </WorkbenchPanel>
+        );
+      case 'models':
+        return (
+          <ModelsImagesPanel
+            catalog={catalog}
+            cluster={cluster}
+            generateImage={generateImage}
+            hasKey={false}
+            masterDeviceId={LOCAL_MASTER_DEVICE_ID}
+            onCatalogChange={setCatalog}
+            testMode
+          />
+        );
+      case 'topology':
+        return (
+          <TopologyPanel
+            cluster={cluster}
+            masterEndpoint={LOCAL_MASTER_ENDPOINT}
+            onStateChange={setCluster}
+            runtime={runtime}
+          />
+        );
+      case 'api':
+        return (
+          <LoopbackApiPanel endpoint={LOCAL_MASTER_ENDPOINT} roleLabel={roleLabel}>
+            <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+              Demo shell — these routes are served by the local runtime adapter when the engine
+              process is running.
+            </V2Text>
+          </LoopbackApiPanel>
+        );
+      case 'settings':
+        return (
+          <SettingsPanel
+            deviceCount={1}
+            deviceId={LOCAL_MASTER_DEVICE_ID}
+            onCycleRole={advanceRole}
+            platform="windows"
+            roleLabel={roleLabel}
+          >
+            {role === 'worker' && (
+              <View style={styles.pairing}>
+                <V2Text variant="headline-md">Join a cluster</V2Text>
+                <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                  Enter the pairing code shown on the master desktop to join as a worker.
+                </V2Text>
+                <PairingScreen
+                  device={workerDevice}
+                  secureStore={secureStore}
+                  transport={transport}
+                />
+              </View>
+            )}
+            {role === 'master' && (
+              <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                You are the master. Open Cluster Topology to pair a worker.
+              </V2Text>
+            )}
+          </SettingsPanel>
+        );
+      default:
+        return <View />;
+    }
+  };
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>AI Upcycler Cluster</Text>
-      <Text style={styles.subtitle}>{Platform.OS} device</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Current role: ${role}. Tap to change role.`}
-        onPress={advanceRole}
-        style={({ pressed }) => [
-          styles.roleButton,
-          { backgroundColor: COLORS[role] },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Text style={styles.roleText}>{role}</Text>
-      </Pressable>
-      <Text style={styles.hint}>
-        Local demo shell. Pairing needs a platform listener; no device evidence is produced.
-      </Text>
-
-      {role === 'master' && (
-        <View style={styles.roleContent}>
-          <View style={styles.tabs}>
-            {MASTER_TABS.map((tab) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${tab.label} tab`}
-                accessibilityState={{ selected: masterTab === tab.id }}
-                key={tab.id}
-                onPress={(): void => setMasterTab(tab.id)}
-                style={[styles.tab, masterTab === tab.id && styles.tabActive]}
-              >
-                <Text style={styles.tabText}>{tab.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {masterTab === 'pairing' && (
-            <MasterScreen
-              masterEndpoint={LOCAL_MASTER_ENDPOINT}
-              onStateChange={setCluster}
-              runtime={runtime}
-              state={cluster}
-            />
-          )}
-          {masterTab === 'models' && (
-            <ModelsScreen
-              catalog={catalog}
-              cluster={cluster}
-              masterDeviceId={LOCAL_MASTER_DEVICE_ID}
-              onCatalogChange={setCatalog}
-              onCommands={dispatchCommands}
-            />
-          )}
-          {masterTab === 'chat' && (
-            <ChatScreen chunksFor={chunksFor} plan={catalog.activePlan} requestId={LOCAL_REQUEST_ID} />
-          )}
-          {masterTab === 'images' && (
-            <ImagesScreen generate={generateImage} hasKey={false} testMode />
-          )}
-        </View>
-      )}
-
-      {role === 'worker' && (
-        <View style={styles.roleContent}>
-          <View style={styles.tabs}>
-            {WORKER_TABS.map((tab) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${tab.label} tab`}
-                accessibilityState={{ selected: workerTab === tab.id }}
-                key={tab.id}
-                onPress={(): void => setWorkerTab(tab.id)}
-                style={[styles.tab, workerTab === tab.id && styles.tabActive]}
-              >
-                <Text style={styles.tabText}>{tab.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {workerTab === 'pairing' && (
-            <PairingScreen device={workerDevice} secureStore={secureStore} transport={transport} />
-          )}
-          {workerTab === 'chat' && (
-            <ChatScreen chunksFor={chunksFor} plan={null} requestId={LOCAL_REQUEST_ID} />
-          )}
-        </View>
-      )}
-    </View>
+    <DesktopShell
+      active={route}
+      engineEndpoint={LOCAL_MASTER_ENDPOINT}
+      memValue={0.4}
+      onCycleRole={advanceRole}
+      onNavigate={setRoute}
+      onOpenWorkbench={(): void => setRoute('workbench')}
+      roleColor={ROLE_COLORS[role]}
+      roleLabel={roleLabel}
+      screenTitle={SCREEN_TITLES[route]}
+    >
+      {renderBody()}
+    </DesktopShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 16,
-  },
-  hint: {
-    color: '#6B7280',
-    marginTop: 12,
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  roleButton: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    borderRadius: 12,
-    marginTop: 24,
-    minHeight: 56,
-    justifyContent: 'center',
-    minWidth: 200,
-  },
-  roleContent: {
-    flex: 1,
-    marginTop: 12,
-  },
-  roleText: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  subtitle: {
-    color: '#4B5563',
-    fontSize: 16,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  tab: {
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    borderWidth: 1,
-    marginRight: 8,
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  tabActive: {
-    backgroundColor: '#E5E7EB',
-    borderColor: '#5B8CFF',
-  },
-  tabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 8,
-  },
-  tabText: {
-    color: '#111827',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    textAlign: 'center',
+  pairing: {
+    gap: v2Space.md,
   },
 });
