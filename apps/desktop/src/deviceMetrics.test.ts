@@ -47,6 +47,42 @@ describe('normalizeDesktopMetrics', () => {
     expect(result.rxMbps).toBeNull();
   });
 
+  it('nulls non-finite memory/uptime fields instead of propagating NaN', () => {
+    const result = normalizeDesktopMetrics(
+      { totalMemBytes: Number.NaN, availMemBytes: 100, uptimeMs: Number.NaN },
+      null,
+      1,
+    );
+    expect(result.totalMemBytes).toBeNull();
+    expect(result.memUsedFraction).toBeNull();
+    expect(result.uptimeMs).toBeNull();
+
+    const availNaN = normalizeDesktopMetrics(
+      { totalMemBytes: 1000, availMemBytes: Number.NaN },
+      null,
+      1,
+    );
+    expect(availNaN.availMemBytes).toBeNull();
+    expect(availNaN.memUsedFraction).toBeNull();
+  });
+
+  it('clamps cpu percent into [0, 100] and nulls NaN', () => {
+    expect(normalizeDesktopMetrics({ cpuPercent: 250 }, null, 1).cpuPercent).toBe(100);
+    expect(normalizeDesktopMetrics({ cpuPercent: -5 }, null, 1).cpuPercent).toBe(0);
+    expect(normalizeDesktopMetrics({ cpuPercent: Number.NaN }, null, 1).cpuPercent).toBeNull();
+  });
+
+  it('returns null rates when counters decrease (wrap) or time does not advance', () => {
+    const prev = { rxBytes: 2_000_000, txBytes: 1_000_000, at: 8_000 };
+    const wrapped = normalizeDesktopMetrics(reno, prev, 10_000);
+    expect(wrapped.rxMbps).toBeNull();
+    expect(wrapped.txMbps).toBeNull();
+
+    const frozen = normalizeDesktopMetrics(reno, { rxBytes: 0, txBytes: 0, at: 10_000 }, 10_000);
+    expect(frozen.rxMbps).toBeNull();
+    expect(frozen.txMbps).toBeNull();
+  });
+
   it('is unavailable with all-null fields for an empty native map', () => {
     const result = normalizeDesktopMetrics({}, null, 1);
     expect(result.available).toBe(false);

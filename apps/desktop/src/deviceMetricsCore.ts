@@ -40,30 +40,34 @@ function rateMbps(now: number, then: number, deltaBytes: number): number | null 
   return ((deltaBytes * 8) / ((now - then) / 1000)) * 1e-6;
 }
 
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 /** Pure normalization of one native sample; nulls stay null (never invented). */
 export function normalizeDesktopMetrics(
   raw: NativeMetricsMap,
   previous: CounterSample | null,
   now: number,
 ): DesktopDeviceMetrics {
-  const total = typeof raw.totalMemBytes === 'number' ? raw.totalMemBytes : null;
-  const avail = typeof raw.availMemBytes === 'number' ? raw.availMemBytes : null;
-  const cpu =
-    typeof raw.cpuPercent === 'number' && Number.isFinite(raw.cpuPercent)
-      ? Math.min(100, Math.max(0, raw.cpuPercent))
-      : null;
+  const total = finiteOrNull(raw.totalMemBytes);
+  const avail = finiteOrNull(raw.availMemBytes);
+  const cpuRaw = finiteOrNull(raw.cpuPercent);
+  const cpu = cpuRaw !== null ? Math.min(100, Math.max(0, cpuRaw)) : null;
+  const rxBytes = finiteOrNull(raw.rxBytes);
+  const txBytes = finiteOrNull(raw.txBytes);
+  const uptimeMs = finiteOrNull(raw.uptimeMs);
 
   const rxMbps =
-    previous !== null && typeof raw.rxBytes === 'number'
-      ? rateMbps(now, previous.at, raw.rxBytes - previous.rxBytes)
+    previous !== null && rxBytes !== null
+      ? rateMbps(now, previous.at, rxBytes - previous.rxBytes)
       : null;
   const txMbps =
-    previous !== null && typeof raw.txBytes === 'number'
-      ? rateMbps(now, previous.at, raw.txBytes - previous.txBytes)
+    previous !== null && txBytes !== null
+      ? rateMbps(now, previous.at, txBytes - previous.txBytes)
       : null;
 
-  const hasAny =
-    total !== null || avail !== null || cpu !== null || typeof raw.uptimeMs === 'number';
+  const hasAny = total !== null || avail !== null || cpu !== null || uptimeMs !== null;
 
   return {
     available: hasAny,
@@ -76,7 +80,7 @@ export function normalizeDesktopMetrics(
     cpuPercent: cpu,
     rxMbps,
     txMbps,
-    uptimeMs: typeof raw.uptimeMs === 'number' ? raw.uptimeMs : null,
+    uptimeMs,
     updatedAt: now,
   };
 }

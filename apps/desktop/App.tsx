@@ -41,9 +41,12 @@ import { createInMemorySecretStore } from './src/worker/credentialStorage';
 import { lanJoinNativeModule } from './src/deviceMetrics';
 import { createFallbackImageGenerator, createRemoteImageGenerator } from './src/imageTransport';
 
-// Pairing tokens need cryptographically secure randomness. Prefer the
-// Windows BCrypt-backed native method when the bridge provides it; the
-// engine-client falls back to WebCrypto/pure-TS entropy otherwise.
+// Pairing tokens need cryptographically secure randomness. Register the
+// Windows BCrypt-backed native method when the bridge provides it. This
+// registration is load-bearing on RN Windows: the runtime has no WebCrypto,
+// so without it the engine-client falls back to a degraded
+// Math.random/time entropy mix for pairing tokens. Re-registered on mount
+// in case NativeModules was not ready at import time.
 const lanNative = lanJoinNativeModule();
 if (typeof lanNative?.randomHex === 'function') {
   setNativeRandomHexProvider((byteCount) => lanNative.randomHex!(byteCount));
@@ -104,6 +107,13 @@ export default function App() {
       ),
     [setClusterState],
   );
+
+  useEffect(() => {
+    const native = lanJoinNativeModule();
+    if (typeof native?.randomHex === 'function') {
+      setNativeRandomHexProvider((byteCount) => native.randomHex!(byteCount));
+    }
+  }, []);
 
   useEffect(() => {
     if (role !== 'master') return;

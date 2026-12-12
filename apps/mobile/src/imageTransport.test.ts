@@ -54,6 +54,11 @@ describe('parseTxt2ImgResponse', () => {
     expect(parseTxt2ImgResponse(null)).toBeNull();
     expect(parseTxt2ImgResponse('nope')).toBeNull();
   });
+
+  it('rejects empty/whitespace image strings so the labelled fallback fires', () => {
+    expect(parseTxt2ImgResponse({ images: [''] })).toBeNull();
+    expect(parseTxt2ImgResponse({ images: ['   '] })).toBeNull();
+  });
 });
 
 interface FakeCall {
@@ -96,6 +101,26 @@ describe('createRemoteImageGenerator', () => {
 
     const emptyGen = createRemoteImageGenerator('http://x', fakeFetch({ images: [] }).impl);
     await expect(emptyGen({ prompt: 'x', size: '1024x1024' })).rejects.toThrow('no image');
+
+    const blankGen = createRemoteImageGenerator('http://x', fakeFetch({ images: [''] }).impl);
+    await expect(blankGen({ prompt: 'x', size: '1024x1024' })).rejects.toThrow('no image');
+  });
+
+  it('throws when the fetch itself rejects (network unreachable)', async () => {
+    const impl = (async () => {
+      throw new Error('Network request failed');
+    }) as unknown as typeof fetch;
+    const gen = createRemoteImageGenerator('http://x', impl);
+    await expect(gen({ prompt: 'x', size: '1024x1024' })).rejects.toThrow('Network request failed');
+  });
+
+  it('aborts after the timeout when the server never responds', async () => {
+    const impl = ((_url: unknown, init?: { signal?: AbortSignal }) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+      })) as unknown as typeof fetch;
+    const gen = createRemoteImageGenerator('http://x', impl, 20);
+    await expect(gen({ prompt: 'x', size: '1024x1024' })).rejects.toThrow('Aborted');
   });
 });
 

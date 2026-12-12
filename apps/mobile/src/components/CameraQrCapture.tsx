@@ -68,6 +68,11 @@ export default function CameraQrCapture({
           Camera scanning is unavailable in this build. Paste the pairing code instead.
         </V2Text>
       )}
+      {cameraKit !== null && !cameraError && (
+        <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+          If no preview appears, camera permission may be denied — cancel and paste the code instead.
+        </V2Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Cancel QR scan"

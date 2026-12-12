@@ -684,3 +684,12 @@ lines above.
   item still blocked is MSIX packaging, which needs one admin VS Installer
   modify (you) — exact steps above; everything else runs today via loose
   AppX registration (desktop) and the debug APK (phone).
+- [x] Final-review fix pass: scanner overlay moved outside the ScrollView
+  with a permission-denied hint; capture-promise lifecycle hardened
+  (re-open settles the previous promise, unmount settles null); empty-image
+  responses now fall back to the labelled placeholder; NaN/clamp/wrap edge
+  branches pinned by tests (root 307, mobile Jest 88); entropy comment
+  corrected + mount-time re-registration. Deferred minors (tracked in the
+  sweep ledger): RandomHex noexcept allocation path, CPU counter-rewind
+  wrap, dual-poller CPU sampling, per-render require in the camera overlay,
+  600s image timeout UX, and the duplicated imageTransport copies.

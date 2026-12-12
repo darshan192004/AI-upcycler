@@ -56,7 +56,12 @@ export function parseTxt2ImgResponse(
   }
   const record = body as Record<string, unknown>;
   const images = record.images;
-  if (!Array.isArray(images) || images.length === 0 || typeof images[0] !== 'string') {
+  if (
+    !Array.isArray(images) ||
+    images.length === 0 ||
+    typeof images[0] !== 'string' ||
+    images[0].trim().length === 0
+  ) {
     return null;
   }
   const model =

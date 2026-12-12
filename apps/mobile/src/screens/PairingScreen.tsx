@@ -1,4 +1,4 @@
-﻿import { useRef, useState, type ReactElement } from 'react';
+﻿import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { V2Text, v2Colors, v2Radius, v2Space } from '@ai-upcycler/ui';
 import CameraQrCapture from '../components/CameraQrCapture';
@@ -43,11 +43,21 @@ export default function PairingScreen({
 
   // Default capture path: open the camera overlay and resolve with the
   // scanned payload (or null on cancel). Callers may inject their own.
+  // Re-opening settles the previous promise with null first so no caller is
+  // left pending; unmount does the same via the cleanup effect below.
   const openCameraScanner = (): Promise<string | null> =>
     new Promise<string | null>((resolve) => {
+      scanResolver.current?.(null);
       scanResolver.current = resolve;
       setScannerOpen(true);
     });
+
+  useEffect(() => {
+    return () => {
+      scanResolver.current?.(null);
+      scanResolver.current = null;
+    };
+  }, []);
 
   const handleScan = (value: string): void => {
     setStatus('joining');
@@ -90,7 +100,8 @@ export default function PairingScreen({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.container} style={styles.scroll}>
       <V2Text variant="headline-md">Join as worker</V2Text>
       <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
         Device: {device.name}
@@ -103,9 +114,6 @@ export default function PairingScreen({
         disabled={status === 'joining'}
         onScan={handleScan}
       />
-      {scannerOpen && (
-        <CameraQrCapture onBarcode={(value) => closeScanner(value)} onCancel={() => closeScanner(null)} />
-      )}
       {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" color={v2Colors.primary} />}
       {message.length > 0 && (
         <Text accessibilityRole="alert" style={styles.message}>
@@ -122,11 +130,21 @@ export default function PairingScreen({
           </Text>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+      {scannerOpen && (
+        <CameraQrCapture onBarcode={(value) => closeScanner(value)} onCancel={() => closeScanner(null)} />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  scroll: {
+    flex: 1,
+  },
   container: {
     gap: v2Space.xs,
     padding: v2Space.lg,
