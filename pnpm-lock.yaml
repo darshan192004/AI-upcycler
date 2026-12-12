@@ -151,8 +151,8 @@ importers:
         specifier: 0.85.3
         version: 0.85.3(@babel/core@7.29.7)
       '@react-native/typescript-config':
-        specifier: 0.88.1
-        version: 0.88.1
+        specifier: 0.88.2
+        version: 0.88.2
       '@types/jest':
         specifier: ^29.5.13
         version: 29.5.14
@@ -236,8 +236,8 @@ importers:
         specifier: 0.85.3
         version: 0.85.3(@babel/core@7.29.7)
       '@react-native/typescript-config':
-        specifier: 0.88.1
-        version: 0.88.1
+        specifier: 0.88.2
+        version: 0.88.2
       '@types/jest':
         specifier: ^29.5.13
         version: 29.5.14
@@ -1532,8 +1532,8 @@ packages:
   '@react-native/normalize-colors@0.85.3':
     resolution: {integrity: sha512-hj0PScZEhIbcOvQV5yMKX3ha4XEIOy/SVE1Rrpp0beW0dpNLOgSC7KDxGewmDnIHK9YdQUXGY9eMEfShUMIaZw==}
 
-  '@react-native/typescript-config@0.88.1':
-    resolution: {integrity: sha512-kbTN2YsGw/sb1tkv5VE42az7qZct425+FM7nvE+wki10ek37PS5lDXXz60lB+UOX+gK9ffPl+s8sG9Nh2+q5+Q==}
+  '@react-native/typescript-config@0.88.2':
+    resolution: {integrity: sha512-Hbhuy4p4kCJ66cKIlxO0DFkg2qW/tLht1gZi9KJzccQer/KIiMj+2XC+iQMNci9uAAgDrCItkUKEqw6cR0203g==}
 
   '@react-native/virtualized-lists@0.85.3':
     resolution: {integrity: sha512-dsCjI//OIPEUJMyNHp4l7zNLVjCx7bcaRUceOCkU+IB17hkbtbGWvi7HjGFSzy7FJGmS/MOlcfpb72xXiy1Oig==}
@@ -7212,7 +7212,7 @@ snapshots:
 
   '@react-native/normalize-colors@0.85.3': {}
 
-  '@react-native/typescript-config@0.88.1': {}
+  '@react-native/typescript-config@0.88.2': {}
 
   '@react-native/virtualized-lists@0.85.3(@types/react@19.3.0)(react-native@0.85.3(@babel/core@7.29.7)(@react-native-community/cli@20.1.0(@typescript/typescript6@6.0.2))(@react-native/jest-preset@0.85.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.85.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.2.3))(react@19.2.3)':
     dependencies:
