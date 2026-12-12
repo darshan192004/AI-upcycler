@@ -18,11 +18,17 @@
 #include <queue>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Networking.Sockets.h>
 #include <winrt/Windows.Storage.Streams.h>
+
+#include <windows.h>
+#include <bcrypt.h>
+
+#pragma comment(lib, "bcrypt.lib")
 
 using namespace winrt::Microsoft::ReactNative;
 using namespace winrt::Windows::Foundation;
@@ -94,7 +100,80 @@ struct LanJoinModule {
     }
   }
 
+  // Live host metrics mirroring Android's getDeviceMetrics shape: physical
+  // memory, system-wide CPU percent (GetSystemTimes deltas; first call primes
+  // the sample), and uptime. Missing fields stay missing — JS renders them
+  // as unknown, never invented. (Adapter byte counters are not exposed:
+  // GetIfTable2 is version-guarded out of this project's SDK macros.)
+  REACT_METHOD(GetDeviceMetrics, L"getDeviceMetrics")
+  void GetDeviceMetrics(ReactPromise<JSValueObject> promise) noexcept {
+    JSValueObject result;
+    try {
+      MEMORYSTATUSEX mem{};
+      mem.dwLength = sizeof(mem);
+      if (GlobalMemoryStatusEx(&mem)) {
+        result["totalMemBytes"] = JSValue(static_cast<double>(mem.ullTotalPhys));
+        result["availMemBytes"] = JSValue(static_cast<double>(mem.ullAvailPhys));
+      }
+
+      FILETIME idle{};
+      FILETIME kernel{};
+      FILETIME user{};
+      if (GetSystemTimes(&idle, &kernel, &user)) {
+        uint64_t idleNow = FileTimeToU64(idle);
+        uint64_t kernelNow = FileTimeToU64(kernel);
+        uint64_t userNow = FileTimeToU64(user);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_hasCpuSample) {
+          uint64_t totalDelta = (kernelNow - m_lastKernel) + (userNow - m_lastUser);
+          uint64_t idleDelta = idleNow - m_lastIdle;
+          if (totalDelta > 0 && idleDelta <= totalDelta) {
+            double cpu = 100.0 * static_cast<double>(totalDelta - idleDelta) /
+                static_cast<double>(totalDelta);
+            result["cpuPercent"] = JSValue(cpu);
+          }
+        }
+        m_lastIdle = idleNow;
+        m_lastKernel = kernelNow;
+        m_lastUser = userNow;
+        m_hasCpuSample = true;
+      }
+
+      result["uptimeMs"] = JSValue(static_cast<double>(GetTickCount64()));
+    } catch (...) {
+      // Resolve with whatever was collected; JS treats missing fields as unknown.
+    }
+    promise.Resolve(std::move(result));
+  }
+
+  // Cryptographically secure hex (BCrypt), mirroring Android SecureRandom.
+  // Used for pairing-token entropy; the byte count is clamped to [1, 1024].
+  REACT_METHOD(RandomHex, L"randomHex")
+  void RandomHex(int64_t byteCount, ReactPromise<JSValue> promise) noexcept {
+    int64_t n = byteCount < 1 ? 1 : (byteCount > 1024 ? 1024 : byteCount);
+    std::vector<unsigned char> bytes(static_cast<size_t>(n));
+    NTSTATUS status = BCryptGenRandom(
+        nullptr, bytes.data(), static_cast<ULONG>(bytes.size()),
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    if (status != 0) {
+      promise.Reject(ReactError{"random_failed", "Secure random generation failed.", {}});
+      return;
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string hex;
+    hex.reserve(bytes.size() * 2);
+    for (unsigned char b : bytes) {
+      hex.push_back(kHex[b >> 4]);
+      hex.push_back(kHex[b & 0xF]);
+    }
+    promise.Resolve(JSValue(hex));
+  }
+
  private:
+  static uint64_t FileTimeToU64(FILETIME const& ft) noexcept {
+    return (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+  }
+
   static constexpr int64_t kMaxBodyBytes = 64 * 1024;
   static constexpr size_t kMaxHeaderBytes = 8 * 1024;
   static constexpr size_t kMaxHeaders = 64;
@@ -343,6 +422,10 @@ struct LanJoinModule {
   StreamSocketListener m_listener{nullptr};
   std::atomic<bool> m_running{false};
   int64_t m_boundPort{0};
+  uint64_t m_lastIdle{0};
+  uint64_t m_lastKernel{0};
+  uint64_t m_lastUser{0};
+  bool m_hasCpuSample{false};
   std::queue<std::pair<std::string, std::string>> m_queue;
   std::shared_ptr<ReactPromise<JSValue>> m_waitingNext;
   std::map<std::string, StreamSocket> m_pending;

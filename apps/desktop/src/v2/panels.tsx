@@ -31,9 +31,10 @@ import ModelsScreen from '../screens/ModelsScreen';
 import ImagesScreen from '../screens/ImagesScreen';
 import MasterScreen from '../screens/MasterScreen';
 import type { ImageSize } from '@ai-upcycler/ui';
+import { formatBytes, formatRamLine, useLiveDeviceMetrics } from '../deviceMetrics';
 
 export const DEMO_NOTE =
-  'Local demo telemetry — this shell uses placeholder adapters and does not collect device metrics.';
+  'Host hardware (RAM/CPU) is live from this device where shown; engine-stream and hero throughput figures are illustrative design values, not measured.';
 
 /* ------------------------------------------------------------ tensor */
 
@@ -107,6 +108,7 @@ export function TensorControlPanel({
   roleLabel,
 }: TensorControlPanelProps): ReactElement {
   const [pulseKey, setPulseKey] = useState(0);
+  const metrics = useLiveDeviceMetrics();
   const devices = listDevices(cluster);
   const plan = catalog.activePlan;
 
@@ -186,12 +188,18 @@ export function TensorControlPanel({
             <V2Text variant="title-lg">Host Hardware</V2Text>
             <View style={styles.bars}>
               <View style={styles.barBlock}>
-                <MetricRow label="RAM MAPPED" value="6.4 / 16.0 GB" />
-                <Meter color={v2Colors.secondary} value={0.4} />
+                <MetricRow
+                  label="RAM MAPPED"
+                  value={formatRamLine(metrics.availMemBytes, metrics.totalMemBytes)}
+                />
+                <Meter color={v2Colors.secondary} value={metrics.memUsedFraction ?? 0} />
               </View>
               <View style={styles.barBlock}>
-                <MetricRow label="CPU UTILIZATION" value="38% · 8 threads" />
-                <Meter value={0.38} />
+                <MetricRow
+                  label="CPU UTILIZATION"
+                  value={metrics.cpuPercent !== null ? `${Math.round(metrics.cpuPercent)}%` : '—'}
+                />
+                <Meter value={metrics.cpuPercent !== null ? metrics.cpuPercent / 100 : 0} />
               </View>
             </View>
           </Surface>
@@ -378,6 +386,7 @@ export function TopologyPanel({
   onRemoval,
 }: TopologyPanelProps): ReactElement {
   const [pairingOpen, setPairingOpen] = useState(false);
+  const metrics = useLiveDeviceMetrics();
   const devices = listDevices(cluster);
   const workers = devices.filter((device) => device.role === 'worker');
 
@@ -413,7 +422,7 @@ export function TopologyPanel({
               </View>
               <V2Text variant="title-lg">Desktop Host (x86_64)</V2Text>
               <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                L00–L15 · Vulkan · 6.4 GB RAM
+                {`L00–L15 · Vulkan · ${formatBytes(metrics.totalMemBytes)} RAM`}
               </V2Text>
             </View>
 

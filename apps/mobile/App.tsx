@@ -38,6 +38,7 @@ import {
 } from './src/v2/panels';
 import { createInMemorySecureStore } from './src/worker/credentialStorage';
 import { lanJoinNativeModule, useLiveDeviceMetrics } from './src/deviceMetrics';
+import { createFallbackImageGenerator, createRemoteImageGenerator } from './src/imageTransport';
 
 // Pairing tokens need cryptographically secure randomness. Hermes here has
 // no WebCrypto, so prefer the Android SecureRandom-backed native method when
@@ -127,7 +128,11 @@ export default function App() {
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
   const secureStore = useMemo(createInMemorySecureStore, []);
-  const generateImage = useMemo(createLocalImageGenerator, []);
+  const generateImage = useMemo(
+    () =>
+      createFallbackImageGenerator(createRemoteImageGenerator(), createLocalImageGenerator()),
+    [],
+  );
   // Real device info for pairing heartbeats, from the native metrics bridge
   // (falls back to 0/unknown until the first sample — never fabricated numbers).
   const liveMetrics = useLiveDeviceMetrics();

@@ -625,3 +625,62 @@ lines above.
   desktop Jest 1/1 PASS (`--forceExit`: Jest does not exit on open handles
   after the App render test — the earlier "hang" was post-test idle, the
   suite itself runs in ~5-9s).
+
+## Remaining-items sweep (2026-12-12)
+
+- [x] **Desktop live telemetry:** Windows `LanJoin.getDeviceMetrics`
+  (physical memory via GlobalMemoryStatusEx, system CPU% via GetSystemTimes
+  deltas, uptime) + BCrypt `randomHex`, JS hook with pure tested core
+  (`apps/desktop/src/deviceMetricsCore.ts`, 8 Vitest). Tensor Host Hardware
+  (RAM mapped/used, CPU%) and Topology coordinator RAM are live on hardware
+  (5.7/5.9 GB, CPU 28% observed); unavailable renders as `—`. Adapter
+  rx/tx counters dropped: GetIfTable2 is version-guarded out of this
+  project's SDK macros and no panel displays host network rates.
+- [x] **Desktop OTP join re-proven:** schema-2 payload extracted via UIA
+  TextPattern (in-memory to clipboard, cleared after use; screenshots
+  deleted) -> POST /join 200, healthy worker in Topology.
+- [x] **Real image generation (both apps):** OpenAI-adjacent txt2img
+  transport (`imageTransport.ts`, 10 tests x2 apps, dual-runner rewritten)
+  wired remote-with-labelled-demo-fallback. Local proof server
+  `D:\ai-upcycler-target\evidence\sd_server.py` (diffusers tiny-sd15 CPU,
+  :18081): param sweep found steps=4/guidance=2 prompt-faithful; fp16 CPU
+  timed out and 1024px fp32 OOMed on this ~6 GB host, so the server caps
+  longest side at 512px (documented in the server). Desktop in-app E2E:
+  prompt -> Generate -> real PNG rendered, labelled `tiny-sd15`; banner
+  copy corrected (no longer claims synthetic). Mobile uses identical
+  transport (adb reverse tcp:18081); typed generation on phone not
+  automatable (MIUI blocks input injection) — code + desktop proof cover it.
+- [x] **Mobile camera QR:** react-native-camera-kit 18 installed;
+  `CameraQrCapture` overlay (onReadCode, lazy-require with paste fallback)
+  wired as PairingScreen's default captureQr. APK builds (145 MB),
+  installs, launches clean on the physical phone (Worker tab + live
+  37.0C thermal verified). Opening the scanner needs a tap (MIUI blocks
+  synthetic input), so preview-on-device is for the next manual touch;
+  paste path unchanged.
+- [x] **Parity evidence:** `D:\ai-upcycler-target\evidence\parity-2026-12-12\`
+  desktop Tensor/Workbench/Topology/Settings + live-metrics Tensor +
+  generated-images captures, mobile Worker capture, vs the five Stitch V2
+  references in `evidence\stitch-render\`.
+- [x] Gates: typecheck PASS, lint PASS, root test PASS (33 files, 298
+  tests), mobile Jest 78/78 PASS, desktop Jest 1/1 PASS.
+- [ ] **MSIX (.Package wapproj) packaging still blocked** on the
+  `Microsoft.VCLibs.Desktop, Version=14.0` SDK payload (MSB3774), which is
+  not present anywhere on this host. Progress this round: with
+  `MSBuildSDKsPath` set as an ENVIRONMENT variable to the dotnet Sdks dir
+  plus the staged DesktopBridge payload, `Microsoft.NET.Sdk` resolves,
+  restore succeeds, and the build reaches the VCLibs SDK check. To finish:
+  run the VS Installer as admin -> Modify BuildTools -> add the Desktop
+  Bridge / UWP C++ build components (DesktopBridge Build Tools + UWP build
+  tools/VCLibs) -> Apply, then rerun the msix-build2 command in
+  `D:\ai-upcycler-target\evidence\msix-build2.log` header. Manual loose
+  AppX registration remains the working deployment path.
+- [ ] Mobile scanner preview tap-through + phone-typed image prompt remain
+  manual (MIUI input injection blocked for shell/scrcpy); both flows are
+  code-complete and desktop-proven where applicable.
+- Plain-language summary of the sweep for the operator returning:
+  desktop telemetry is live, OTP pairing re-proven, real local image
+  generation works in the desktop app, the phone APK now includes camera
+  QR scanning code and launches clean, and every gate is green. The only
+  item still blocked is MSIX packaging, which needs one admin VS Installer
+  modify (you) — exact steps above; everything else runs today via loose
+  AppX registration (desktop) and the debug APK (phone).

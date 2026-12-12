@@ -5,6 +5,7 @@ import {
   createFetchJoinTransport,
   createLanJoinHandler,
   createLiveMasterJoinEndpoint,
+  setNativeRandomHexProvider,
   type ClusterState,
   type ModelCatalogState,
 } from '@ai-upcycler/engine-client';
@@ -37,6 +38,16 @@ import {
   WorkbenchPanel,
 } from './src/v2/panels';
 import { createInMemorySecretStore } from './src/worker/credentialStorage';
+import { lanJoinNativeModule } from './src/deviceMetrics';
+import { createFallbackImageGenerator, createRemoteImageGenerator } from './src/imageTransport';
+
+// Pairing tokens need cryptographically secure randomness. Prefer the
+// Windows BCrypt-backed native method when the bridge provides it; the
+// engine-client falls back to WebCrypto/pure-TS entropy otherwise.
+const lanNative = lanJoinNativeModule();
+if (typeof lanNative?.randomHex === 'function') {
+  setNativeRandomHexProvider((byteCount) => lanNative.randomHex!(byteCount));
+}
 
 type Role = 'off' | 'master' | 'worker';
 
@@ -131,7 +142,11 @@ export default function App() {
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
   const secureStore = useMemo(createInMemorySecretStore, []);
-  const generateImage = useMemo(createLocalImageGenerator, []);
+  const generateImage = useMemo(
+    () =>
+      createFallbackImageGenerator(createRemoteImageGenerator(), createLocalImageGenerator()),
+    [],
+  );
   const workerDevice = useMemo(
     () => ({
       deviceId: 'local-desktop',

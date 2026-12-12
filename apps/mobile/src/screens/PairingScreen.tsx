@@ -1,6 +1,7 @@
-﻿import { useState, type ReactElement } from 'react';
+﻿import { useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { V2Text, v2Colors, v2Radius, v2Space } from '@ai-upcycler/ui';
+import CameraQrCapture from '../components/CameraQrCapture';
 import QrScanner from '../components/QrScanner';
 import { clearCredential, type SecureStore } from '../worker/credentialStorage';
 import {
@@ -30,6 +31,23 @@ export default function PairingScreen({
   const [status, setStatus] = useState<PairingStatus>('idle');
   const [message, setMessage] = useState<string>('');
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
+  const scanResolver = useRef<((value: string | null) => void) | null>(null);
+
+  const closeScanner = (value: string | null): void => {
+    setScannerOpen(false);
+    const resolve = scanResolver.current;
+    scanResolver.current = null;
+    resolve?.(value);
+  };
+
+  // Default capture path: open the camera overlay and resolve with the
+  // scanned payload (or null on cancel). Callers may inject their own.
+  const openCameraScanner = (): Promise<string | null> =>
+    new Promise<string | null>((resolve) => {
+      scanResolver.current = resolve;
+      setScannerOpen(true);
+    });
 
   const handleScan = (value: string): void => {
     setStatus('joining');
@@ -80,7 +98,14 @@ export default function PairingScreen({
       <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
         Memory: {Math.round(device.ramBytes / 1_000_000)} MB · Link: {device.bandwidthMbps} Mbps
       </V2Text>
-      <QrScanner captureQr={captureQr} disabled={status === 'joining'} onScan={handleScan} />
+      <QrScanner
+        captureQr={captureQr ?? openCameraScanner}
+        disabled={status === 'joining'}
+        onScan={handleScan}
+      />
+      {scannerOpen && (
+        <CameraQrCapture onBarcode={(value) => closeScanner(value)} onCancel={() => closeScanner(null)} />
+      )}
       {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" color={v2Colors.primary} />}
       {message.length > 0 && (
         <Text accessibilityRole="alert" style={styles.message}>

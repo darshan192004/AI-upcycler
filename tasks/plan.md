@@ -239,3 +239,21 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   (demo-labelled Tensor/Topology values); mobile is fully live. Next
   engineering step is a Windows `getDeviceMetrics` bridge with identical
   honest-rendering rules.
+
+## Sweep completion (2026-12-12)
+
+- The remaining-items sweep closed the desktop telemetry gap (live
+  RAM/CPU via a Windows `getDeviceMetrics` bridge with the same
+  null-not-fabricated rules as Android), re-proved schema-2 OTP pairing on
+  the desktop master, wired real local image generation into both apps
+  (txt2img transport with labelled placeholder fallback; tiny-sd15 CPU
+  server proof, desktop in-app generation verified), and added camera QR
+  capture to mobile (react-native-camera-kit overlay in PairingScreen;
+  APK builds/installs/launches on the physical phone).
+- MSIX wapproj packaging advanced (dotnet SDK resolution fixed via the
+  `MSBuildSDKsPath` environment variable) but remains blocked on the
+  `Microsoft.VCLibs.Desktop` SDK payload, which needs an elevated VS
+  Installer modify — the one remaining item that needs the operator.
+  Manual loose AppX registration is the deployment path until then.
+- Gates: typecheck/lint pass; root 298 tests, mobile Jest 78, desktop
+  Jest 1 — all green. See `tasks/todo.md` (Remaining-items sweep).

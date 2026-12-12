@@ -38,7 +38,7 @@ export default function ImagesScreen({
       <V2Text variant="headline-md">Cloud images</V2Text>
       {testMode && (
         <Text accessibilityRole="alert" style={styles.testMode}>
-          Test mode - synthetic image, no real credential used.
+          Local image server when reachable; labelled placeholder otherwise. No credential used.
         </Text>
       )}
       {!testMode && !hasKey && (
