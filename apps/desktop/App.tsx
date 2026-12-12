@@ -17,7 +17,7 @@ import {
   LOCAL_MASTER_DEVICE_ID,
   LOCAL_MASTER_ENDPOINT,
   LOCAL_REQUEST_ID,
-  createLocalDemoChunks,
+  createLlmChatChunks,
   createLocalImageGenerator,
   createLocalRuntimeController,
 } from './src/localAdapters';
@@ -81,8 +81,8 @@ export default function App() {
     [],
   );
   const chunksFor = useCallback(
-    (_prompt: string) => createLocalDemoChunks(catalog.activePlan, LOCAL_REQUEST_ID),
-    [catalog.activePlan],
+    (prompt: string) => createLlmChatChunks(prompt, LOCAL_REQUEST_ID),
+    [],
   );
 
   const advanceRole = useCallback(() => {
