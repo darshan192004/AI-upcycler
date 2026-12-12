@@ -31,7 +31,7 @@ rcgen = { version = "0.14.10", features = ["x509-parser"] }
 sha2 = "0.11"
 sysinfo = "0.40"
 base64 = "0.22"
-rand = "0.8"
+rand = "0.10"
 subtle = "2.6"
 keyring = { version = "3.6.3", features = [
     "windows-native",
