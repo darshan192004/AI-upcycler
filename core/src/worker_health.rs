@@ -149,7 +149,7 @@ impl HostMemorySource for SysinfoHostMemory {
     }
 
     fn usage(&self) -> Option<HostMemoryUsage> {
-        let mut system = sysinfo::System::new();
+        let mut system = sysinfo::System::new().ok()?;
         system.refresh_memory();
         let total = system.total_memory();
         if total == 0 {

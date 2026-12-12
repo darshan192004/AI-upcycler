@@ -117,7 +117,7 @@ pub fn resolve_lan_bind_addr(candidates: &[Ipv4Addr]) -> Option<Ipv4Addr> {
 /// Enumerates the local interfaces and resolves a stable LAN bind address.
 /// Sorted so a machine with several NICs always chooses the same one.
 pub fn resolve_lan_bind_addr_from_interfaces() -> Option<Ipv4Addr> {
-    let networks = sysinfo::Networks::new_with_refreshed_list();
+    let networks = sysinfo::Networks::new_with_refreshed_list().ok()?;
     let mut candidates: Vec<Ipv4Addr> = networks
         .values()
         .flat_map(|network| network.ip_networks())

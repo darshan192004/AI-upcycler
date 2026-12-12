@@ -89,7 +89,7 @@ impl WorkerEngine {
     pub fn new(worker_id: &str, device_name: &str, model_path: PathBuf) -> Result<Self, String> {
         let model = GgufFile::open(Path::new(&model_path)).map_err(|e| format!("model: {e}"))?;
         let device_name = if device_name.is_empty() {
-            sysinfo::System::host_name().unwrap_or_else(|| "host".to_string())
+            sysinfo::System::host_name().unwrap_or_else(|_| "host".to_string())
         } else {
             device_name.to_string()
         };
@@ -114,7 +114,9 @@ impl WorkerEngine {
     }
 
     fn host_memory() -> (u64, u64) {
-        let mut sys = sysinfo::System::new();
+        let Ok(mut sys) = sysinfo::System::new() else {
+            return (0, 0);
+        };
         sys.refresh_memory();
         (sys.total_memory(), sys.free_memory())
     }
