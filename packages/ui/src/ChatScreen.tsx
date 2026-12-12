@@ -1,12 +1,7 @@
 import { useState, type ReactElement } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, Pill, V2Text } from './v2/surfaces';
+import { v2Colors, v2Fonts, v2Radius, v2Space, withAlpha } from './v2/tokens';
 
 export type ChatScreenStatus = 'idle' | 'streaming' | 'complete' | 'stopped' | 'failed';
 
@@ -31,6 +26,14 @@ export interface ChatScreenProps {
   title?: string;
 }
 
+const STATUS_TONE: Record<ChatScreenStatus, { color: string; background: string }> = {
+  idle: { color: v2Colors.onSurfaceVariant, background: v2Colors.surfaceElevated },
+  streaming: { color: v2Colors.primary, background: v2Colors.primaryContainer },
+  complete: { color: v2Colors.success, background: v2Colors.successContainer },
+  stopped: { color: v2Colors.warning, background: v2Colors.warningContainer },
+  failed: { color: v2Colors.error, background: v2Colors.errorContainer },
+};
+
 export default function ChatScreen({
   state,
   splitSummary,
@@ -40,6 +43,7 @@ export default function ChatScreen({
 }: ChatScreenProps): ReactElement {
   const [prompt, setPrompt] = useState<string>('');
   const streaming = state.status === 'streaming';
+  const tone = STATUS_TONE[state.status];
 
   const submit = (): void => {
     const trimmed = prompt.trim();
@@ -53,10 +57,15 @@ export default function ChatScreen({
   return (
     <View accessibilityLabel={title} style={styles.root}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>{title}</Text>
-        <Text accessibilityRole="alert" style={styles.status}>
-          {state.status}
-        </Text>
+        <V2Text variant="headline-md">{title}</V2Text>
+        <Pill
+          backgroundColor={tone.background}
+          borderColor={withAlpha(tone.color, 0.4)}
+          color={tone.color}
+          dotColor={tone.color}
+          label={state.status.toUpperCase()}
+          pulse={streaming}
+        />
       </View>
 
       {splitSummary.length > 0 && (
@@ -67,10 +76,12 @@ export default function ChatScreen({
               key={`${badge.deviceId}-${badge.layerRange}`}
               style={styles.badge}
             >
-              <Text style={styles.badgeDevice}>{badge.deviceId}</Text>
-              <Text style={styles.badgeDetail}>
-                layers {badge.layerRange} · {Math.round(badge.bytes / 1_000_000)} MB
-              </Text>
+              <V2Text variant="mono-sm" color={v2Colors.primary}>
+                {badge.deviceId}
+              </V2Text>
+              <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+                LAYERS {badge.layerRange} · {Math.round(badge.bytes / 1_000_000)} MB
+              </V2Text>
             </View>
           ))}
         </View>
@@ -78,9 +89,16 @@ export default function ChatScreen({
 
       <ScrollView accessibilityLabel="Reply" style={styles.reply}>
         {state.transcript.length === 0 ? (
-          <Text style={styles.placeholder}>Ask a question to shard a reply across devices.</Text>
+          <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+            Ask a question to shard a reply across devices.
+          </V2Text>
         ) : (
-          <Text style={styles.transcript}>{state.transcript}</Text>
+          <>
+            <V2Text variant="body-lg" style={styles.transcript}>
+              {state.transcript}
+            </V2Text>
+            {streaming && <View style={styles.cursor} />}
+          </>
         )}
       </ScrollView>
 
@@ -97,28 +115,19 @@ export default function ChatScreen({
           multiline
           onChangeText={setPrompt}
           placeholder="Type a prompt…"
+          placeholderTextColor={v2Colors.outline}
           style={styles.input}
           value={prompt}
         />
         {streaming ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Stop generation"
-            onPress={onStop}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Stop</Text>
-          </Pressable>
+          <Button label="Stop" onPress={onStop} variant="danger" />
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send prompt"
+          <Button
             disabled={prompt.trim().length === 0}
+            label="Send"
             onPress={submit}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Send</Text>
-          </Pressable>
+            variant="primary"
+          />
         )}
       </View>
     </View>
@@ -127,86 +136,66 @@ export default function ChatScreen({
 
 const styles = StyleSheet.create({
   badge: {
-    backgroundColor: '#EEF2FF',
-    borderRadius: 8,
-    marginRight: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  badgeDetail: {
-    color: '#3730A3',
-    fontSize: 12,
-  },
-  badgeDevice: {
-    color: '#312E81',
-    fontSize: 13,
-    fontWeight: '600',
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    gap: 2,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.xs,
   },
   badges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginBottom: 12,
-  },
-  button: {
-    alignItems: 'center',
-    backgroundColor: '#5B8CFF',
-    borderRadius: 8,
-    justifyContent: 'center',
-    minHeight: 44,
-    minWidth: 84,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    gap: v2Space.sm,
+    marginTop: v2Space.md,
   },
   composer: {
     alignItems: 'flex-end',
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
+    gap: v2Space.sm,
+    marginTop: v2Space.md,
+  },
+  cursor: {
+    backgroundColor: v2Colors.primary,
+    height: 16,
+    marginTop: v2Space.sm,
+    width: 8,
   },
   error: {
-    color: '#B91C1C',
+    color: v2Colors.onErrorContainer,
     fontSize: 14,
-    marginTop: 8,
+    marginTop: v2Space.sm,
   },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: v2Space.md,
     justifyContent: 'space-between',
   },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-  },
   input: {
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
     borderWidth: 1,
+    color: v2Colors.onSurface,
     flex: 1,
+    fontFamily: v2Fonts.body,
+    fontSize: 14,
     minHeight: 44,
-    paddingHorizontal: 12,
-  },
-  placeholder: {
-    color: '#9CA3AF',
-    fontSize: 15,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.sm,
   },
   reply: {
     flexGrow: 1,
-    marginTop: 12,
+    marginTop: v2Space.md,
   },
   root: {
     flex: 1,
-    padding: 24,
-  },
-  status: {
-    color: '#6B7280',
-    fontSize: 13,
-    textTransform: 'uppercase',
+    minHeight: 0,
+    paddingVertical: v2Space.md,
   },
   transcript: {
-    color: '#111827',
-    fontSize: 16,
-    lineHeight: 24,
+    color: v2Colors.onSurface,
   },
 });

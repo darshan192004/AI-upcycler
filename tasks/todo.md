@@ -529,3 +529,167 @@ run and the six evidence captures require a provisioned host with a real device
 and the Windows toolchain. The debug APK exists, but MSIX packaging and live
 pairing remain blocked on this host. PR #133 was merged with all required CI
 checks green; the merge covers the device-free implementation only.
+
+## Dependency PR Sweep (2026-12-07)
+- Merged every open dependency PR; gh pr list --state open now returns 0.
+- #144 prettier `2.8.8` -> `3.10.1`: resolved conflicts in
+  `apps/desktop/package.json`, `apps/mobile/package.json`, and
+  `pnpm-lock.yaml` against `main`, regenerated the lockfile, and passed
+  `pnpm typecheck` 0, `pnpm lint` 0, `pnpm test` 30 files / 269 tests.
+  Merge commit `2ea7197`.
+- #138 sysinfo `0.39.6` -> `0.40.5`: adapted the fallible
+  `System::new()`, `Networks::new_with_refreshed_list()`, and
+  `System::host_name()` call sites while preserving no-panic/None-on-failure
+  behavior. All CI checks green. Merge commit `98581a5`.
+
+## Stitch V2 UI reimplementation (2026-12-08)
+- [x] Rebuilt shared V2 design system in `packages/ui/src/v2/` and rewired desktop/mobile shells to V2 panels while keeping pairing/models/chat/images/role flows reachable.
+- [x] Restyled leftover light-theme pairing/image components to V2 tokens (`QrScanner`, `OtpForm`, mobile/desktop `PairingScreen`, `ImagesScreen` text cleanup) and fixed `surfaceContainer` token usage.
+- [x] Playwright verification path: Playwright MCP is configured in `C:\Users\darsh\.config\opencode\opencode.json` (`npx -y @playwright/mcp@latest`) but not exposed as a Code Mode namespace in this session; verified references with Playwright (Edge headless) via local runtime. Static ref server: `http://127.0.0.1:4173/` (`D:\ai-upcycler-target\design\stitch-v2\serve.cjs`). Evidence screenshots: `D:\ai-upcycler-target\evidence\stitch-render\check-*.png` and `cmp-*.png`.
+- [x] Gates: `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm test` PASS (30 files, 269 tests).
+- [ ] RN Windows/mobile visual parity on real devices/emulators (blocked: no Windows RN toolchain/MSBuild on host; no ADB device connected; Playwright cannot render RN native apps).
+- [ ] Commit on branch + PR with green CI after user confirms scope.
+
+## Device E2E + pairing fix + live telemetry (2026-12-12)
+- [x] Mobile app runs on physical Redmi Note 9 Pro Max over USB ADB (serial `16284c49`). Fixed blank-screen crash `View config getter callback for component RCTText` — root cause: Metro resolved two copies of react-native/React (app vs `packages/ui` pnpm copies). Fixed via singleton pinning (`extraNodeModules` + `resolveRequest`) in `apps/mobile/metro.config.js`; same pattern applied to `apps/desktop/metro.config.js` (plus RNW-entry mapping and `react-native/*` subpath override redirect so the Windows bundle builds: 5.52 MB via Metro on :8082, contains `ClusterDesktop` + V2 UI).
+- [x] Desktop Jest fixed (was failing to start): added pnpm-aware `transformIgnorePatterns` (mirrors mobile) and scoped `testMatch` to `__tests__/` (src suites are Vitest). Desktop App render test PASS.
+- [x] **Pairing was broken on device** (`A pairing code could not be created`): root cause `globalThis.crypto` is undefined in Hermes (no `getRandomValues`, no `subtle.digest`) — passed in Node tests, throws on device. Fixed in `packages/engine-client/src/pairingSession.ts`: pure-TS SHA-256 fallback (known-vector tested), entropy fallback, and optional native `SecureRandom` provider (`setNativeRandomHexProvider`). `masterPairing.createPairingId` now uses the shared `randomHex`.
+- [x] **Live telemetry (no fabricated numbers on mobile):** `LanJoinModule.getDeviceMetrics` (battery level/charging via sticky broadcast, total/avail memory, TrafficStats counters, first plausible thermal zone °C, uptime) polled every 2s by `apps/mobile/src/deviceMetrics.ts` (`useLiveDeviceMetrics`). Worker + Telemetry panels show real battery %, free RAM, measured RX Mbps, thermal (37.0°C on device), measured coordinator RTT trace, and a live updated timestamp. Worker-join panel Memory/Link now comes from the same live source (5852 MB total RAM observed). Unavailable values render `—`, never invented.
+- [x] **Full mobile UI tour driven on-device** via a temporary accessibility tapper (added for E2E on MIUI, which denies shell/scrcpy input injection with `INJECT_EVENTS`; harness **removed before commit**, clean rebuild verified): Worker/Models/Images/Telemetry/Chat/Settings tabs, Images size chips + empty-generate guard, Chat empty-send guard, role cycles off→master→worker→off→master with LAN listener start/stop verified from the laptop (200/400 responses in master, unreachable otherwise), DeviceList role changes, Unpair.
+- [x] **Real LAN pairing joins from this laptop** (scripted worker, phone as master): QR generated on phone → decoded from screenshot in memory (QR images deleted after use; tokens never persisted/logged) → `POST /join` 200 `{ok:true,deviceId}` ×3 (`laptop-worker-e2e-001` fallback entropy, `-002/-003` native SecureRandom); replay rejected 409 duplicate; bogus session 401 `unknown_session`; empty body 400. Paired device shown healthy on phone; unpair revokes it.
+- [x] **Real LLM generation on this laptop:** llama.cpp b12977 + Qwen2.5-0.5B-Instruct GGUF Q4_K_M under `D:\ai-upcycler-target\` — CLI answered correctly (10.2 t/s) and `llama-server` `/v1/chat/completions` returned a haiku in 0.74s (evidence: `llm-http-result.json`). This proves the inference workload these apps orchestrate; the apps themselves still use demo chunk/image adapters in the shell (see below).
+- [x] `MainActivity` keeps the screen on while foregrounded (cluster node must stay reachable).
+- [x] Gates: `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm test` PASS (30 files, 270 tests incl. new no-WebCrypto pairing test), mobile Jest 68/68 PASS, desktop Jest 1/1 PASS.
+- [ ] Desktop RN-Windows native runtime E2E still blocked on this host: project targets VS2026 v145 toolset; no dotnet/msbuild/VS installed, non-admin shell, C: 8.5 GB free. Desktop proved to bundle + render-test level; native launch needs a provisioned Windows host/CI.
+- [ ] Desktop telemetry is still demo-valued (no Windows metrics bridge yet); mobile is live. Wire RNW native metrics next.
+- [ ] Chat/Images generation in-app still uses labelled demo adapters (`createLocalDemoChunks`, 1×1 demo PNG, Images test mode). Next: point Chat at a real local/cloud endpoint (e.g. llama-server/OpenAI-compatible) and Images at a real provider with a stored key; keep honest labelling until then.
+- [ ] Camera QR scan on the worker join panels is not mounted (manual paste of the copyable payload works); mount the scanner (mobile `QrScanner`/desktop equivalent) to complete scan-to-join.
+- [ ] Text entry (chat prompt, image prompt, pairing-code paste) was not automatable through the gesture-only tapper; flows are covered by Jest/component tests but not typed on-device. Add accessibility `ACTION_SET_TEXT` support to the test harness if reintroduced.
+- [ ] Note: a stale `TapService` entry may remain in the phone's secure accessibility settings after the harness removal; harmless (service class no longer exists) — toggle it off in Settings > Accessibility if prompted.
+
+## Desktop native runtime + Windows LanJoin (2026-12-12)
+
+Supersedes the "desktop native runtime still blocked" and "chat still demo"
+lines above.
+
+- [x] Windows toolchain provisioned on D: — VS2026 BuildTools 18.13
+  (`D:\studio\vs2026bt`, MSVC v145, Windows SDKs 26100 + 22621), dotnet
+  8.0.428 user-local, portable pwsh 7.7.1, NuGet cache on D:. The
+  `run-windows` CLI needs `vswhere -products *` on this host; direct MSBuild
+  of `AiUpcyclerDesktop.vcxproj` (with SolutionPath/Dir props) is the working
+  build path.
+- [x] Desktop Release app launches via manual loose AppX registration
+  (Developer Mode on; layout `D:\ai-upcycler-target\desktop-layout`). The
+  `.Package` wapproj MSIX build remains blocked: VS2026 catalog
+  DesktopBridge/UWP components were not applied (elevated modify repeatedly
+  canceled at UAC); a staged DesktopBridge payload via `/p:WapProjPath` gets
+  past the DesktopBridge import but VS MSBuild still cannot resolve
+  `Microsoft.NET.Sdk`. Manual loose registration is the local deployment path
+  until one of those is fixed.
+- [x] `react-native.config.js` windows paths corrected relative to
+  `sourceDir` so RNW config/autolink resolves the project.
+- [x] **Windows `LanJoin` native module**
+  (`apps/desktop/windows/AiUpcyclerDesktop/LanJoinModule.h`):
+  StreamSocketListener, POST /join only, 64 KB cap, long-poll
+  `next()`/`respond()` mirroring Android, private-IPv4 LAN address
+  detection, bodies never logged. Header read uses byte-at-a-time
+  `LoadAsync(1)` — `LoadAsync(n>1)` blocks until n bytes arrive or the
+  sender closes, which hung every probe on keep-open HTTP sockets.
+- [x] **Desktop JS wiring fixed:** `apps/desktop/App.tsx` now starts the
+  listener (`startLanListener` + `createLiveMasterJoinEndpoint` over a
+  `clusterRef`) when role=MASTER and threads the real endpoint into
+  Topology/Settings/Loopback/shell. Root cause of valid-QR 401s: Topology
+  received raw `setCluster`, bypassing the ref the join handler reads — now
+  `setClusterState`. Settings copy corrected (chat is real via the local
+  llama-server from `82f139d`; images remain a labelled 1x1 placeholder;
+  secrets in-memory).
+- [x] **Desktop-as-master joins verified on hardware:** `0.0.0.0:1420`
+  LISTENING owned by the app; empty body -> 400 `invalid_request`; bogus
+  session -> 401 `unknown_session`; valid QR join (QR generated in Topology
+  "Pair Worker", decoded from screenshot in memory, screenshots deleted
+  after use) -> 200 `{ok:true,deviceId}` and the worker renders in the
+  Topology slot. Windows Firewall allow prompt approved by user.
+- [x] One `0xc00000fd` stack-overflow crash was observed on a QR-regenerate
+  click in the pre-fix build; not reproduced after the rebuild (fresh
+  generate + valid join + relaunch stable). Keep monitoring.
+- [ ] Desktop telemetry is still demo-valued (Tensor Control / Topology
+  host-hardware numbers): no Windows `getDeviceMetrics` bridge yet. Mobile
+  telemetry is live; add the Windows equivalent (same shape, unavailable
+  renders as missing glyph, never invented).
+- [ ] Desktop one-time-code (schema 2) join not separately re-proven after
+  the LanJoin wiring (QR path is proven; OTP display was verified on phone
+  earlier). Camera QR scan remains unmounted on both apps' join panels.
+- [ ] Real in-app image generation still pending (labelled 1x1 placeholder).
+- [x] Gates this round: `pnpm typecheck` PASS, `pnpm lint` PASS,
+  `pnpm test` PASS (30 files, 270 tests), mobile Jest 68/68 PASS,
+  desktop Jest 1/1 PASS (`--forceExit`: Jest does not exit on open handles
+  after the App render test — the earlier "hang" was post-test idle, the
+  suite itself runs in ~5-9s).
+
+## Remaining-items sweep (2026-12-12)
+
+- [x] **Desktop live telemetry:** Windows `LanJoin.getDeviceMetrics`
+  (physical memory via GlobalMemoryStatusEx, system CPU% via GetSystemTimes
+  deltas, uptime) + BCrypt `randomHex`, JS hook with pure tested core
+  (`apps/desktop/src/deviceMetricsCore.ts`, 8 Vitest). Tensor Host Hardware
+  (RAM mapped/used, CPU%) and Topology coordinator RAM are live on hardware
+  (5.7/5.9 GB, CPU 28% observed); unavailable renders as `—`. Adapter
+  rx/tx counters dropped: GetIfTable2 is version-guarded out of this
+  project's SDK macros and no panel displays host network rates.
+- [x] **Desktop OTP join re-proven:** schema-2 payload extracted via UIA
+  TextPattern (in-memory to clipboard, cleared after use; screenshots
+  deleted) -> POST /join 200, healthy worker in Topology.
+- [x] **Real image generation (both apps):** OpenAI-adjacent txt2img
+  transport (`imageTransport.ts`, 10 tests x2 apps, dual-runner rewritten)
+  wired remote-with-labelled-demo-fallback. Local proof server
+  `D:\ai-upcycler-target\evidence\sd_server.py` (diffusers tiny-sd15 CPU,
+  :18081): param sweep found steps=4/guidance=2 prompt-faithful; fp16 CPU
+  timed out and 1024px fp32 OOMed on this ~6 GB host, so the server caps
+  longest side at 512px (documented in the server). Desktop in-app E2E:
+  prompt -> Generate -> real PNG rendered, labelled `tiny-sd15`; banner
+  copy corrected (no longer claims synthetic). Mobile uses identical
+  transport (adb reverse tcp:18081); typed generation on phone not
+  automatable (MIUI blocks input injection) — code + desktop proof cover it.
+- [x] **Mobile camera QR:** react-native-camera-kit 18 installed;
+  `CameraQrCapture` overlay (onReadCode, lazy-require with paste fallback)
+  wired as PairingScreen's default captureQr. APK builds (145 MB),
+  installs, launches clean on the physical phone (Worker tab + live
+  37.0C thermal verified). Opening the scanner needs a tap (MIUI blocks
+  synthetic input), so preview-on-device is for the next manual touch;
+  paste path unchanged.
+- [x] **Parity evidence:** `D:\ai-upcycler-target\evidence\parity-2026-12-12\`
+  desktop Tensor/Workbench/Topology/Settings + live-metrics Tensor +
+  generated-images captures, mobile Worker capture, vs the five Stitch V2
+  references in `evidence\stitch-render\`.
+- [x] Gates: typecheck PASS, lint PASS, root test PASS (33 files, 298
+  tests), mobile Jest 78/78 PASS, desktop Jest 1/1 PASS.
+- [ ] **MSIX (.Package wapproj) packaging still blocked** on the
+  `Microsoft.VCLibs.Desktop, Version=14.0` SDK payload (MSB3774), which is
+  not present anywhere on this host. Progress this round: with
+  `MSBuildSDKsPath` set as an ENVIRONMENT variable to the dotnet Sdks dir
+  plus the staged DesktopBridge payload, `Microsoft.NET.Sdk` resolves,
+  restore succeeds, and the build reaches the VCLibs SDK check. To finish:
+  run the VS Installer as admin -> Modify BuildTools -> add the Desktop
+  Bridge / UWP C++ build components (DesktopBridge Build Tools + UWP build
+  tools/VCLibs) -> Apply, then rerun the msix-build2 command in
+  `D:\ai-upcycler-target\evidence\msix-build2.log` header. Manual loose
+  AppX registration remains the working deployment path.
+- [ ] Mobile scanner preview tap-through + phone-typed image prompt remain
+  manual (MIUI input injection blocked for shell/scrcpy); both flows are
+  code-complete and desktop-proven where applicable.
+- Plain-language summary of the sweep for the operator returning:
+  desktop telemetry is live, OTP pairing re-proven, real local image
+  generation works in the desktop app, the phone APK now includes camera
+  QR scanning code and launches clean, and every gate is green. The only
+  item still blocked is MSIX packaging, which needs one admin VS Installer
+  modify (you) — exact steps above; everything else runs today via loose
+  AppX registration (desktop) and the debug APK (phone).
+- [x] Final-review fix pass: scanner overlay moved outside the ScrollView
+  with a permission-denied hint; capture-promise lifecycle hardened
+  (re-open settles the previous promise, unmount settles null); empty-image
+  responses now fall back to the labelled placeholder; NaN/clamp/wrap edge
+  branches pinned by tests (root 307, mobile Jest 88); entropy comment
+  corrected + mount-time re-registration. Deferred minors (tracked in the
+  sweep ledger): RandomHex noexcept allocation path, CPU counter-rewind
+  wrap, dual-poller CPU sampling, per-render require in the camera overlay,
+  600s image timeout UX, and the duplicated imageTransport copies.

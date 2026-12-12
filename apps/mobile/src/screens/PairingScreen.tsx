@@ -1,5 +1,7 @@
-import { useState, type ReactElement } from 'react';
+﻿import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { V2Text, v2Colors, v2Radius, v2Space } from '@ai-upcycler/ui';
+import CameraQrCapture from '../components/CameraQrCapture';
 import QrScanner from '../components/QrScanner';
 import { clearCredential, type SecureStore } from '../worker/credentialStorage';
 import {
@@ -29,6 +31,33 @@ export default function PairingScreen({
   const [status, setStatus] = useState<PairingStatus>('idle');
   const [message, setMessage] = useState<string>('');
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
+  const scanResolver = useRef<((value: string | null) => void) | null>(null);
+
+  const closeScanner = (value: string | null): void => {
+    setScannerOpen(false);
+    const resolve = scanResolver.current;
+    scanResolver.current = null;
+    resolve?.(value);
+  };
+
+  // Default capture path: open the camera overlay and resolve with the
+  // scanned payload (or null on cancel). Callers may inject their own.
+  // Re-opening settles the previous promise with null first so no caller is
+  // left pending; unmount does the same via the cleanup effect below.
+  const openCameraScanner = (): Promise<string | null> =>
+    new Promise<string | null>((resolve) => {
+      scanResolver.current?.(null);
+      scanResolver.current = resolve;
+      setScannerOpen(true);
+    });
+
+  useEffect(() => {
+    return () => {
+      scanResolver.current?.(null);
+      scanResolver.current = null;
+    };
+  }, []);
 
   const handleScan = (value: string): void => {
     setStatus('joining');
@@ -71,14 +100,21 @@ export default function PairingScreen({
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Join as worker</Text>
-      <Text style={styles.detail}>Device: {device.name}</Text>
-      <Text style={styles.detail}>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.container} style={styles.scroll}>
+      <V2Text variant="headline-md">Join as worker</V2Text>
+      <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+        Device: {device.name}
+      </V2Text>
+      <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
         Memory: {Math.round(device.ramBytes / 1_000_000)} MB · Link: {device.bandwidthMbps} Mbps
-      </Text>
-      <QrScanner captureQr={captureQr} disabled={status === 'joining'} onScan={handleScan} />
-      {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" />}
+      </V2Text>
+      <QrScanner
+        captureQr={captureQr ?? openCameraScanner}
+        disabled={status === 'joining'}
+        onScan={handleScan}
+      />
+      {status === 'joining' && <ActivityIndicator accessibilityLabel="Joining cluster" color={v2Colors.primary} />}
       {message.length > 0 && (
         <Text accessibilityRole="alert" style={styles.message}>
           {message}
@@ -86,48 +122,51 @@ export default function PairingScreen({
       )}
       {sessionId !== null && (
         <View style={styles.paired}>
-          <Text style={styles.detail}>Paired session: {sessionId}</Text>
-          <Text
-            accessibilityRole="button"
-            onPress={handleForget}
-            style={styles.forget}
-          >
+          <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+            Paired session: {sessionId}
+          </V2Text>
+          <Text accessibilityRole="button" onPress={handleForget} style={styles.forget}>
             Forget saved pairing
           </Text>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+      {scannerOpen && (
+        <CameraQrCapture onBarcode={(value) => closeScanner(value)} onCancel={() => closeScanner(null)} />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: 24,
+  screen: {
+    flex: 1,
   },
-  detail: {
-    color: '#4B5563',
-    fontSize: 15,
-    marginTop: 6,
+  scroll: {
+    flex: 1,
+  },
+  container: {
+    gap: v2Space.xs,
+    padding: v2Space.lg,
   },
   forget: {
-    color: '#B91C1C',
-    fontSize: 15,
-    marginTop: 12,
+    color: v2Colors.error,
+    fontSize: 14,
+    marginTop: v2Space.md,
   },
   message: {
-    color: '#1D4ED8',
-    fontSize: 15,
-    marginTop: 16,
+    color: v2Colors.primary,
+    fontSize: 14,
+    marginTop: v2Space.md,
   },
   paired: {
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
+    backgroundColor: v2Colors.surfaceCard,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.md,
     borderWidth: 1,
-    marginTop: 16,
-    padding: 12,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
+    gap: v2Space.xs,
+    marginTop: v2Space.md,
+    padding: v2Space.md,
   },
 });
+

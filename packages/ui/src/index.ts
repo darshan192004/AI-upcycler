@@ -21,6 +21,15 @@ export type { MasterPairingPanelProps } from './MasterPairingPanel';
 export type { QrCodeViewProps } from './QrCodeView';
 export type { QrMatrix } from './qrMatrix';
 
+// V2 "AI-Upcycler Studio" design system shared by the desktop and mobile shells.
+export * from './v2/tokens';
+export * from './v2/motion';
+export * from './v2/surfaces';
+export * from './v2/instruments';
+export * from './v2/shells';
+export { default as V2Icon } from './v2/Icon';
+export type { V2IconName, V2IconProps } from './v2/Icon';
+
 export const roleColors = {
   master: '#5B8CFF',
   worker: '#34D399',

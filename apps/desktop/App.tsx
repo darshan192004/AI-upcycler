@@ -1,61 +1,162 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import {
   createClusterState,
   createFetchJoinTransport,
+  createLanJoinHandler,
+  createLiveMasterJoinEndpoint,
+  setNativeRandomHexProvider,
   type ClusterState,
   type ModelCatalogState,
 } from '@ai-upcycler/engine-client';
 import {
+  DesktopShell,
+  LanListenerError,
+  startLanListener,
+  V2Text,
+  v2Colors,
+  v2Space,
+  type DesktopRoute,
+  type LanListener,
+} from '@ai-upcycler/ui';
+import {
   LOCAL_MASTER_DEVICE_ID,
   LOCAL_MASTER_ENDPOINT,
   LOCAL_REQUEST_ID,
-  createLocalDemoChunks,
+  createLlmChatChunks,
   createLocalImageGenerator,
   createLocalRuntimeController,
 } from './src/localAdapters';
 import ChatScreen from './src/screens/ChatScreen';
-import ImagesScreen from './src/screens/ImagesScreen';
-import MasterScreen from './src/screens/MasterScreen';
-import ModelsScreen from './src/screens/ModelsScreen';
 import PairingScreen from './src/screens/PairingScreen';
+import {
+  LoopbackApiPanel,
+  ModelsImagesPanel,
+  SettingsPanel,
+  TensorControlPanel,
+  TopologyPanel,
+  WorkbenchPanel,
+} from './src/v2/panels';
 import { createInMemorySecretStore } from './src/worker/credentialStorage';
+import { lanJoinNativeModule } from './src/deviceMetrics';
+import { createFallbackImageGenerator, createRemoteImageGenerator } from './src/imageTransport';
+
+// Pairing tokens need cryptographically secure randomness. Register the
+// Windows BCrypt-backed native method when the bridge provides it. This
+// registration is load-bearing on RN Windows: the runtime has no WebCrypto,
+// so without it the engine-client falls back to a degraded
+// Math.random/time entropy mix for pairing tokens. Re-registered on mount
+// in case NativeModules was not ready at import time.
+const lanNative = lanJoinNativeModule();
+if (typeof lanNative?.randomHex === 'function') {
+  setNativeRandomHexProvider((byteCount) => lanNative.randomHex!(byteCount));
+}
 
 type Role = 'off' | 'master' | 'worker';
-type MasterTab = 'pairing' | 'models' | 'chat' | 'images';
-type WorkerTab = 'pairing' | 'chat';
 
 const ROLES: Role[] = ['off', 'master', 'worker'];
-const MASTER_TABS: { id: MasterTab; label: string }[] = [
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'models', label: 'Models' },
-  { id: 'chat', label: 'Chat' },
-  { id: 'images', label: 'Images' },
-];
-const WORKER_TABS: { id: WorkerTab; label: string }[] = [
-  { id: 'pairing', label: 'Pairing' },
-  { id: 'chat', label: 'Chat' },
-];
-const COLORS: Record<Role, string> = {
-  off: '#9CA3AF',
-  master: '#5B8CFF',
-  worker: '#34D399',
+
+const ROLE_LABELS: Record<Role, string> = {
+  off: 'OFF',
+  master: 'MASTER',
+  worker: 'WORKER',
+};
+
+const ROLE_COLORS: Record<Role, string> = {
+  off: v2Colors.outline,
+  master: v2Colors.primary,
+  worker: v2Colors.secondary,
+};
+
+type LanState =
+  | { status: 'starting' }
+  | { status: 'ready'; endpoint: string }
+  | { status: 'unavailable'; message: string };
+
+const SCREEN_TITLES: Record<DesktopRoute, string> = {
+  tensor: 'TENSOR CONTROL',
+  workbench: 'AI WORKBENCH',
+  models: 'GGUF MODELS',
+  topology: 'CLUSTER TOPOLOGY',
+  api: 'LOOPBACK API',
+  settings: 'SETTINGS',
 };
 
 export default function App() {
   const [role, setRole] = useState<Role>('off');
-  const [masterTab, setMasterTab] = useState<MasterTab>('pairing');
-  const [workerTab, setWorkerTab] = useState<WorkerTab>('pairing');
+  const [route, setRoute] = useState<DesktopRoute>('tensor');
   const [cluster, setCluster] = useState<ClusterState>(createClusterState);
   const [catalog, setCatalog] = useState<ModelCatalogState>(() => ({
     models: [],
     activePlan: null,
   }));
+  const [lanState, setLanState] = useState<LanState>({ status: 'starting' });
+
+  const clusterRef = useRef<ClusterState>(cluster);
+  const setClusterState = useCallback((next: ClusterState): void => {
+    clusterRef.current = next;
+    setCluster(next);
+  }, []);
+  const joinHandler = useMemo(
+    () =>
+      createLanJoinHandler(
+        createLiveMasterJoinEndpoint({
+          getState: (): ClusterState => clusterRef.current,
+          commitState: setClusterState,
+        }),
+      ),
+    [setClusterState],
+  );
+
+  useEffect(() => {
+    const native = lanJoinNativeModule();
+    if (typeof native?.randomHex === 'function') {
+      setNativeRandomHexProvider((byteCount) => native.randomHex!(byteCount));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (role !== 'master') return;
+    let cancelled = false;
+    let started: LanListener | null = null;
+    setLanState({ status: 'starting' });
+    void (async (): Promise<void> => {
+      try {
+        const listener = await startLanListener(joinHandler);
+        if (cancelled) {
+          await listener.stop();
+          return;
+        }
+        started = listener;
+        setLanState({
+          status: 'ready',
+          endpoint: `http://${listener.status.address}:${listener.status.port}`,
+        });
+      } catch (error) {
+        if (cancelled) return;
+        setLanState({
+          status: 'unavailable',
+          message:
+            error instanceof LanListenerError
+              ? error.message
+              : 'The LAN join listener is unavailable.',
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void started?.stop();
+    };
+  }, [joinHandler, role]);
 
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
   const secureStore = useMemo(createInMemorySecretStore, []);
-  const generateImage = useMemo(createLocalImageGenerator, []);
+  const generateImage = useMemo(
+    () =>
+      createFallbackImageGenerator(createRemoteImageGenerator(), createLocalImageGenerator()),
+    [],
+  );
   const workerDevice = useMemo(
     () => ({
       deviceId: 'local-desktop',
@@ -66,169 +167,125 @@ export default function App() {
     [],
   );
   const chunksFor = useCallback(
-    (_prompt: string) => createLocalDemoChunks(catalog.activePlan, LOCAL_REQUEST_ID),
-    [catalog.activePlan],
+    (prompt: string) => createLlmChatChunks(prompt, LOCAL_REQUEST_ID),
+    [],
   );
-  const dispatchCommands = useCallback(async (): Promise<void> => undefined, []);
 
   const advanceRole = useCallback(() => {
     setRole((current) => ROLES[(ROLES.indexOf(current) + 1) % ROLES.length] ?? 'off');
   }, []);
 
+  const roleLabel = ROLE_LABELS[role];
+  const coordinatorEndpoint = lanState.status === 'ready' ? lanState.endpoint : LOCAL_MASTER_ENDPOINT;
+
+  const renderBody = (): ReactElement => {
+    switch (route) {
+      case 'tensor':
+        return (
+          <TensorControlPanel
+            catalog={catalog}
+            cluster={cluster}
+            oauthConnected={false}
+            roleLabel={roleLabel}
+          />
+        );
+      case 'workbench':
+        return (
+          <WorkbenchPanel>
+            <ChatScreen
+              chunksFor={chunksFor}
+              plan={catalog.activePlan}
+              requestId={LOCAL_REQUEST_ID}
+            />
+          </WorkbenchPanel>
+        );
+      case 'models':
+        return (
+          <ModelsImagesPanel
+            catalog={catalog}
+            cluster={cluster}
+            generateImage={generateImage}
+            hasKey={false}
+            masterDeviceId={LOCAL_MASTER_DEVICE_ID}
+            onCatalogChange={setCatalog}
+            testMode
+          />
+        );
+      case 'topology':
+        return (
+          <TopologyPanel
+            cluster={cluster}
+            masterEndpoint={coordinatorEndpoint}
+            onStateChange={setClusterState}
+            runtime={runtime}
+          />
+        );
+      case 'api':
+        return (
+          <LoopbackApiPanel endpoint={coordinatorEndpoint} roleLabel={roleLabel}>
+            <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+              Demo shell — these routes are served by the local runtime adapter when the engine
+              process is running.
+            </V2Text>
+          </LoopbackApiPanel>
+        );
+      case 'settings':
+        return (
+          <SettingsPanel
+            deviceCount={1}
+            deviceId={LOCAL_MASTER_DEVICE_ID}
+            onCycleRole={advanceRole}
+            platform="windows"
+            roleLabel={roleLabel}
+          >
+            {role === 'worker' && (
+              <View style={styles.pairing}>
+                <V2Text variant="headline-md">Join a cluster</V2Text>
+                <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                  Enter the pairing code shown on the master desktop to join as a worker.
+                </V2Text>
+                <PairingScreen
+                  device={workerDevice}
+                  secureStore={secureStore}
+                  transport={transport}
+                />
+              </View>
+            )}
+            {role === 'master' && (
+              <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                {lanState.status === 'ready'
+                  ? `LAN listener ready at ${lanState.endpoint}. Open Cluster Topology to pair a worker.`
+                  : lanState.status === 'unavailable'
+                    ? lanState.message
+                    : 'You are the master. Starting the LAN listener…'}
+              </V2Text>
+            )}
+          </SettingsPanel>
+        );
+      default:
+        return <View />;
+    }
+  };
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>AI Upcycler Cluster</Text>
-      <Text style={styles.subtitle}>{Platform.OS} device</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Current role: ${role}. Tap to change role.`}
-        onPress={advanceRole}
-        style={({ pressed }) => [
-          styles.roleButton,
-          { backgroundColor: COLORS[role] },
-          pressed && styles.pressed,
-        ]}
-      >
-        <Text style={styles.roleText}>{role}</Text>
-      </Pressable>
-      <Text style={styles.hint}>
-        Local demo shell. Pairing needs a platform listener; no device evidence is produced.
-      </Text>
-
-      {role === 'master' && (
-        <View style={styles.roleContent}>
-          <View style={styles.tabs}>
-            {MASTER_TABS.map((tab) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${tab.label} tab`}
-                accessibilityState={{ selected: masterTab === tab.id }}
-                key={tab.id}
-                onPress={(): void => setMasterTab(tab.id)}
-                style={[styles.tab, masterTab === tab.id && styles.tabActive]}
-              >
-                <Text style={styles.tabText}>{tab.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {masterTab === 'pairing' && (
-            <MasterScreen
-              masterEndpoint={LOCAL_MASTER_ENDPOINT}
-              onStateChange={setCluster}
-              runtime={runtime}
-              state={cluster}
-            />
-          )}
-          {masterTab === 'models' && (
-            <ModelsScreen
-              catalog={catalog}
-              cluster={cluster}
-              masterDeviceId={LOCAL_MASTER_DEVICE_ID}
-              onCatalogChange={setCatalog}
-              onCommands={dispatchCommands}
-            />
-          )}
-          {masterTab === 'chat' && (
-            <ChatScreen chunksFor={chunksFor} plan={catalog.activePlan} requestId={LOCAL_REQUEST_ID} />
-          )}
-          {masterTab === 'images' && (
-            <ImagesScreen generate={generateImage} hasKey={false} testMode />
-          )}
-        </View>
-      )}
-
-      {role === 'worker' && (
-        <View style={styles.roleContent}>
-          <View style={styles.tabs}>
-            {WORKER_TABS.map((tab) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${tab.label} tab`}
-                accessibilityState={{ selected: workerTab === tab.id }}
-                key={tab.id}
-                onPress={(): void => setWorkerTab(tab.id)}
-                style={[styles.tab, workerTab === tab.id && styles.tabActive]}
-              >
-                <Text style={styles.tabText}>{tab.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {workerTab === 'pairing' && (
-            <PairingScreen device={workerDevice} secureStore={secureStore} transport={transport} />
-          )}
-          {workerTab === 'chat' && (
-            <ChatScreen chunksFor={chunksFor} plan={null} requestId={LOCAL_REQUEST_ID} />
-          )}
-        </View>
-      )}
-    </View>
+    <DesktopShell
+      active={route}
+      engineEndpoint={coordinatorEndpoint}
+      memValue={0.4}
+      onCycleRole={advanceRole}
+      onNavigate={setRoute}
+      onOpenWorkbench={(): void => setRoute('workbench')}
+      roleColor={ROLE_COLORS[role]}
+      roleLabel={roleLabel}
+      screenTitle={SCREEN_TITLES[route]}
+    >
+      {renderBody()}
+    </DesktopShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 16,
-  },
-  hint: {
-    color: '#6B7280',
-    marginTop: 12,
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  roleButton: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    borderRadius: 12,
-    marginTop: 24,
-    minHeight: 56,
-    justifyContent: 'center',
-    minWidth: 200,
-  },
-  roleContent: {
-    flex: 1,
-    marginTop: 12,
-  },
-  roleText: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  subtitle: {
-    color: '#4B5563',
-    fontSize: 16,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  tab: {
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    borderWidth: 1,
-    marginRight: 8,
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  tabActive: {
-    backgroundColor: '#E5E7EB',
-    borderColor: '#5B8CFF',
-  },
-  tabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 8,
-  },
-  tabText: {
-    color: '#111827',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    textAlign: 'center',
+  pairing: {
+    gap: v2Space.md,
   },
 });

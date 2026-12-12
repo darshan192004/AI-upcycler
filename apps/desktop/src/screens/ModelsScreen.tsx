@@ -9,6 +9,7 @@ import {
   type ModelCatalogState,
   type UnloadLayerCommand,
 } from '@ai-upcycler/engine-client';
+import { SectionHeading, V2Text, v2Colors, v2Radius, v2Space, withAlpha } from '@ai-upcycler/ui';
 
 export interface ModelsScreenProps {
   catalog: ModelCatalogState;
@@ -89,53 +90,66 @@ export default function ModelsScreen({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Models on this master</Text>
-      <Text style={styles.hint}>{models.length} model(s) owned by this device.</Text>
+      <SectionHeading
+        subtitle={`${models.length} model(s) owned by this device.`}
+        title="Models on this master"
+      />
       {models.map((model) => (
         <View accessibilityLabel={`Model ${model.name}`} key={model.modelId} style={styles.row}>
-          <Text style={styles.name}>{model.name}</Text>
-          <Text style={styles.detail}>File: {model.path}</Text>
-          <Text style={styles.detail}>
-            {Math.round(model.bytes / 1_000_000)} MB · {model.totalLayers} layers
-          </Text>
+          <V2Text variant="title-lg">{model.name}</V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            FILE {model.path}
+          </V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            {Math.round(model.bytes / 1_000_000)} MB · {model.totalLayers} LAYERS
+          </V2Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Load ${model.name}`}
             disabled={busy}
             onPress={(): void => handleLoad(model.modelId)}
-            style={styles.button}
+            style={[styles.button, busy && styles.disabled]}
           >
             <Text style={styles.buttonText}>Load</Text>
           </Pressable>
         </View>
       ))}
+      {models.length === 0 && (
+        <V2Text variant="body-md" color={v2Colors.onSurfaceVariant} style={styles.empty}>
+          No GGUF models are registered on this master yet.
+        </V2Text>
+      )}
       {plan !== null && (
         <View accessibilityLabel="Active split plan" style={styles.row}>
-          <Text style={styles.name}>Active split: {plan.modelId}</Text>
+          <V2Text variant="title-lg">Active split: {plan.modelId}</V2Text>
           {plan.assignments.map((assignment) => (
-            <Text key={assignment.deviceId} style={styles.detail}>
+            <V2Text
+              key={assignment.deviceId}
+              variant="mono-sm"
+              color={v2Colors.onSurfaceVariant}
+            >
               {assignment.deviceId}: layers {assignment.startLayer}-{assignment.endLayer} ·{' '}
               {Math.round(assignment.bytes / 1_000_000)} MB
-            </Text>
+            </V2Text>
           ))}
-          <Text style={styles.detail}>
-            Unallocated: {Math.round(plan.unallocatedBytes / 1_000_000)} MB
-          </Text>
+          <V2Text variant="mono-sm" color={v2Colors.warning}>
+            UNALLOCATED {Math.round(plan.unallocatedBytes / 1_000_000)} MB
+          </V2Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Unload model from all workers"
             disabled={busy}
             onPress={handleUnload}
-            style={styles.button}
+            style={[styles.dangerButton, busy && styles.disabled]}
           >
-            <Text style={styles.buttonText}>Unload all workers</Text>
+            <Text style={styles.dangerText}>Unload all workers</Text>
           </Pressable>
         </View>
       )}
       {message.length > 0 && (
-        <Text accessibilityRole="alert" style={styles.message}>
+        <V2Text accessibilityRole="alert" color={v2Colors.onSuccessContainer} style={styles.message}>
           {message}
-        </Text>
+        </V2Text>
       )}
     </ScrollView>
   );
@@ -144,50 +158,59 @@ export default function ModelsScreen({
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    backgroundColor: '#E5E7EB',
-    borderRadius: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: v2Colors.primary,
+    borderRadius: v2Radius.base,
     justifyContent: 'center',
-    marginTop: 10,
-    minHeight: 40,
+    marginTop: v2Space.md,
+    minHeight: 36,
     minWidth: 120,
+    paddingHorizontal: v2Space.lg,
   },
   buttonText: {
-    color: '#111827',
-    fontSize: 14,
+    color: v2Colors.onPrimary,
+    fontSize: 13,
     fontWeight: '600',
   },
   container: {
-    padding: 24,
+    gap: v2Space.md,
+    paddingBottom: v2Space.xl,
+    paddingTop: v2Space.xs,
   },
-  detail: {
-    color: '#4B5563',
-    fontSize: 14,
-    marginTop: 4,
+  dangerButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: v2Colors.errorContainer,
+    borderColor: withAlpha(v2Colors.error, 0.4),
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    justifyContent: 'center',
+    marginTop: v2Space.md,
+    minHeight: 36,
+    minWidth: 160,
+    paddingHorizontal: v2Space.lg,
   },
-  hint: {
-    color: '#6B7280',
-    fontSize: 15,
-    marginTop: 6,
-  },
-  message: {
-    color: '#1D4ED8',
-    fontSize: 15,
-    marginTop: 16,
-  },
-  name: {
-    fontSize: 17,
+  dangerText: {
+    color: v2Colors.onErrorContainer,
+    fontSize: 13,
     fontWeight: '600',
   },
-  row: {
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 12,
-    marginTop: 16,
-    padding: 12,
+  disabled: {
+    opacity: 0.5,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
+  empty: {
+    marginTop: v2Space.sm,
+  },
+  message: {
+    fontSize: 14,
+    marginTop: v2Space.sm,
+  },
+  row: {
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.md,
+    borderWidth: 1,
+    gap: v2Space.xs,
+    padding: v2Space.lg,
   },
 });

@@ -195,3 +195,65 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   native engine strategy, default model/vision model.
 - Any answer that expands OS scope beyond Android + Windows requires spec change
   and human approval first.
+
+## Device E2E findings (2026-12-12)
+
+- Mobile (physical device, USB ADB): V2 shell renders and every tab/button was
+  driven end-to-end. Two load-bearing fixes landed: (1) Metro singleton pinning
+  for react/react-native (duplicate pnpm copies broke Fabric `RCTText` views;
+  desktop config additionally maps bare `react-native` to the RNW entry and
+  redirects `react-native/*` subpaths to RNW overrides, after which the
+  Windows bundle builds); (2) pairing crypto must not assume WebCrypto —
+  Hermes lacks `globalThis.crypto` entirely, so token generation/hash now fall
+  back to a tested pure-TS SHA-256 + entropy mix, preferring native
+  `SecureRandom` when the host registers it (Android does via
+  `LanJoin.randomHex`).
+- Telemetry is live on mobile via `LanJoin.getDeviceMetrics` (battery, memory,
+  TrafficStats-derived RX rate, thermal-zone temperature when exposed,
+  measured coordinator RTT). No fabricated gauges remain on mobile; desktop
+  panels still show demo values until a Windows metrics bridge exists.
+- Real LAN joins verified phone-as-master from the laptop (200 ×3, replay and
+  bogus-session rejections correct, unpair revokes). Remaining product gaps:
+  in-app chat/images still run labelled demo adapters, camera QR scan is not
+  mounted on join panels (paste fallback works), and desktop native runtime
+  needs a VS2026 v145 host (this machine: no dotnet/msbuild, non-admin,
+  C: 8.5 GB free). See `tasks/todo.md` (2026-12-12 section) for the full
+  evidence list and follow-ups.
+
+## Desktop native + LanJoin update (2026-12-12)
+
+- Update to the Device E2E findings above: the "desktop native runtime
+  needs a VS2026 v145 host / blocked" gap is closed on this machine. The
+  desktop app builds (direct MSBuild, Release x64) and launches via manual
+  loose AppX registration; the wapproj MSIX path is still blocked on
+  DesktopBridge components (see `tasks/todo.md`).
+- Windows now has a native `LanJoin` listener mirroring Android semantics,
+  and the desktop App wiring starts it in MASTER role with the real LAN
+  endpoint threaded through the shell. Hardware-verified joins: 400/401
+  negatives plus a valid QR join -> 200 with the worker shown in Topology.
+  Two load-bearing details: byte-at-a-time header reads (WinRT
+  `LoadAsync(n>1)` semantics on keep-open sockets) and join-handler state
+  must be committed through the same ref the handler reads
+  (`setClusterState`), or valid pairing sessions read as `unknown_session`.
+- Desktop telemetry remains the only fabricated-data surface left
+  (demo-labelled Tensor/Topology values); mobile is fully live. Next
+  engineering step is a Windows `getDeviceMetrics` bridge with identical
+  honest-rendering rules.
+
+## Sweep completion (2026-12-12)
+
+- The remaining-items sweep closed the desktop telemetry gap (live
+  RAM/CPU via a Windows `getDeviceMetrics` bridge with the same
+  null-not-fabricated rules as Android), re-proved schema-2 OTP pairing on
+  the desktop master, wired real local image generation into both apps
+  (txt2img transport with labelled placeholder fallback; tiny-sd15 CPU
+  server proof, desktop in-app generation verified), and added camera QR
+  capture to mobile (react-native-camera-kit overlay in PairingScreen;
+  APK builds/installs/launches on the physical phone).
+- MSIX wapproj packaging advanced (dotnet SDK resolution fixed via the
+  `MSBuildSDKsPath` environment variable) but remains blocked on the
+  `Microsoft.VCLibs.Desktop` SDK payload, which needs an elevated VS
+  Installer modify — the one remaining item that needs the operator.
+  Manual loose AppX registration is the deployment path until then.
+- Gates: typecheck/lint pass; root 298 tests, mobile Jest 78, desktop
+  Jest 1 — all green. See `tasks/todo.md` (Remaining-items sweep).

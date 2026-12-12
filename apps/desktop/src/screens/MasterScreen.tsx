@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   applyRoleTransition,
   createMasterPairing,
@@ -14,7 +14,15 @@ import {
   type RuntimeController,
 } from '@ai-upcycler/engine-client';
 import type { PairingKind } from '@ai-upcycler/protocol';
-import { DeviceList, MasterPairingPanel, type DeviceListRole } from '@ai-upcycler/ui';
+import {
+  DeviceList,
+  MasterPairingPanel,
+  SectionHeading,
+  V2Text,
+  v2Colors,
+  v2Space,
+  type DeviceListRole,
+} from '@ai-upcycler/ui';
 
 export interface MasterScreenProps {
   state: ClusterState;
@@ -24,6 +32,8 @@ export interface MasterScreenProps {
   masterEndpoint: string;
   pairingTtlMs?: number;
   onRemoval?: (command: DeviceRemovalCommand) => void;
+  /** Render without an inner ScrollView when the caller already scrolls. */
+  embedded?: boolean;
 }
 
 export default function MasterScreen({
@@ -33,6 +43,7 @@ export default function MasterScreen({
   masterEndpoint,
   pairingTtlMs = 120_000,
   onRemoval,
+  embedded = false,
 }: MasterScreenProps): ReactElement {
   const [message, setMessage] = useState<string>('');
   const [qrValue, setQrValue] = useState<string | null>(null);
@@ -98,8 +109,8 @@ export default function MasterScreen({
     setMessage('Device unpaired and its pairing token revoked.');
   };
 
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
+  const content = (
+    <>
       <MasterPairingPanel
         endpoint={masterEndpoint}
         otpValue={otpValue}
@@ -108,39 +119,43 @@ export default function MasterScreen({
         onGenerateOtp={(): void => handleGeneratePairing('otp')}
         onGenerateQr={(): void => handleGeneratePairing('qr')}
       />
-      <Text style={styles.title}>Paired devices</Text>
-      <Text style={styles.hint}>{devices.length} device(s) in this cluster.</Text>
-      <DeviceList
-        devices={devices}
-        disabled={false}
-        onRoleChange={handleRoleChange}
-        onUnpair={handleUnpair}
+      <SectionHeading
+        subtitle={`${devices.length} device(s) in this cluster.`}
+        title="Paired devices"
       />
+      <View style={styles.listWrap}>
+        <DeviceList
+          devices={devices}
+          disabled={false}
+          onRoleChange={handleRoleChange}
+          onUnpair={handleUnpair}
+        />
+      </View>
       {message.length > 0 && (
-        <Text accessibilityRole="alert" style={styles.message}>
+        <V2Text accessibilityRole="alert" color={v2Colors.onSuccessContainer} style={styles.message}>
           {message}
-        </Text>
+        </V2Text>
       )}
-    </ScrollView>
+    </>
   );
+
+  if (embedded) {
+    return <View style={styles.container}>{content}</View>;
+  }
+
+  return <ScrollView contentContainerStyle={styles.container}>{content}</ScrollView>;
 }
 
 const styles = StyleSheet.create({
   container: {
-    padding: 24,
+    paddingBottom: v2Space.xl,
+    paddingTop: v2Space.xs,
   },
-  hint: {
-    color: '#6B7280',
-    fontSize: 15,
-    marginTop: 6,
+  listWrap: {
+    marginTop: v2Space.sm,
   },
   message: {
-    color: '#1D4ED8',
-    fontSize: 15,
-    marginTop: 16,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 14,
+    marginTop: v2Space.lg,
   },
 });
