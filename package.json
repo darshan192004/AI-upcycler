@@ -36,7 +36,7 @@
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
     "tailwind-merge": "^3.7.0",
-    "zustand": "^4.5.2"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.3",
