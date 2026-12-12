@@ -219,3 +219,23 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   needs a VS2026 v145 host (this machine: no dotnet/msbuild, non-admin,
   C: 8.5 GB free). See `tasks/todo.md` (2026-12-12 section) for the full
   evidence list and follow-ups.
+
+## Desktop native + LanJoin update (2026-12-12)
+
+- Update to the Device E2E findings above: the "desktop native runtime
+  needs a VS2026 v145 host / blocked" gap is closed on this machine. The
+  desktop app builds (direct MSBuild, Release x64) and launches via manual
+  loose AppX registration; the wapproj MSIX path is still blocked on
+  DesktopBridge components (see `tasks/todo.md`).
+- Windows now has a native `LanJoin` listener mirroring Android semantics,
+  and the desktop App wiring starts it in MASTER role with the real LAN
+  endpoint threaded through the shell. Hardware-verified joins: 400/401
+  negatives plus a valid QR join -> 200 with the worker shown in Topology.
+  Two load-bearing details: byte-at-a-time header reads (WinRT
+  `LoadAsync(n>1)` semantics on keep-open sockets) and join-handler state
+  must be committed through the same ref the handler reads
+  (`setClusterState`), or valid pairing sessions read as `unknown_session`.
+- Desktop telemetry remains the only fabricated-data surface left
+  (demo-labelled Tensor/Topology values); mobile is fully live. Next
+  engineering step is a Windows `getDeviceMetrics` bridge with identical
+  honest-rendering rules.

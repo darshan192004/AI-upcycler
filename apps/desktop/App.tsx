@@ -1,17 +1,22 @@
-import { useCallback, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import {
   createClusterState,
   createFetchJoinTransport,
+  createLanJoinHandler,
+  createLiveMasterJoinEndpoint,
   type ClusterState,
   type ModelCatalogState,
 } from '@ai-upcycler/engine-client';
 import {
   DesktopShell,
+  LanListenerError,
+  startLanListener,
   V2Text,
   v2Colors,
   v2Space,
   type DesktopRoute,
+  type LanListener,
 } from '@ai-upcycler/ui';
 import {
   LOCAL_MASTER_DEVICE_ID,
@@ -49,6 +54,11 @@ const ROLE_COLORS: Record<Role, string> = {
   worker: v2Colors.secondary,
 };
 
+type LanState =
+  | { status: 'starting' }
+  | { status: 'ready'; endpoint: string }
+  | { status: 'unavailable'; message: string };
+
 const SCREEN_TITLES: Record<DesktopRoute, string> = {
   tensor: 'TENSOR CONTROL',
   workbench: 'AI WORKBENCH',
@@ -66,6 +76,57 @@ export default function App() {
     models: [],
     activePlan: null,
   }));
+  const [lanState, setLanState] = useState<LanState>({ status: 'starting' });
+
+  const clusterRef = useRef<ClusterState>(cluster);
+  const setClusterState = useCallback((next: ClusterState): void => {
+    clusterRef.current = next;
+    setCluster(next);
+  }, []);
+  const joinHandler = useMemo(
+    () =>
+      createLanJoinHandler(
+        createLiveMasterJoinEndpoint({
+          getState: (): ClusterState => clusterRef.current,
+          commitState: setClusterState,
+        }),
+      ),
+    [setClusterState],
+  );
+
+  useEffect(() => {
+    if (role !== 'master') return;
+    let cancelled = false;
+    let started: LanListener | null = null;
+    setLanState({ status: 'starting' });
+    void (async (): Promise<void> => {
+      try {
+        const listener = await startLanListener(joinHandler);
+        if (cancelled) {
+          await listener.stop();
+          return;
+        }
+        started = listener;
+        setLanState({
+          status: 'ready',
+          endpoint: `http://${listener.status.address}:${listener.status.port}`,
+        });
+      } catch (error) {
+        if (cancelled) return;
+        setLanState({
+          status: 'unavailable',
+          message:
+            error instanceof LanListenerError
+              ? error.message
+              : 'The LAN join listener is unavailable.',
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void started?.stop();
+    };
+  }, [joinHandler, role]);
 
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
@@ -90,6 +151,7 @@ export default function App() {
   }, []);
 
   const roleLabel = ROLE_LABELS[role];
+  const coordinatorEndpoint = lanState.status === 'ready' ? lanState.endpoint : LOCAL_MASTER_ENDPOINT;
 
   const renderBody = (): ReactElement => {
     switch (route) {
@@ -128,14 +190,14 @@ export default function App() {
         return (
           <TopologyPanel
             cluster={cluster}
-            masterEndpoint={LOCAL_MASTER_ENDPOINT}
-            onStateChange={setCluster}
+            masterEndpoint={coordinatorEndpoint}
+            onStateChange={setClusterState}
             runtime={runtime}
           />
         );
       case 'api':
         return (
-          <LoopbackApiPanel endpoint={LOCAL_MASTER_ENDPOINT} roleLabel={roleLabel}>
+          <LoopbackApiPanel endpoint={coordinatorEndpoint} roleLabel={roleLabel}>
             <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
               Demo shell — these routes are served by the local runtime adapter when the engine
               process is running.
@@ -166,7 +228,11 @@ export default function App() {
             )}
             {role === 'master' && (
               <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
-                You are the master. Open Cluster Topology to pair a worker.
+                {lanState.status === 'ready'
+                  ? `LAN listener ready at ${lanState.endpoint}. Open Cluster Topology to pair a worker.`
+                  : lanState.status === 'unavailable'
+                    ? lanState.message
+                    : 'You are the master. Starting the LAN listener…'}
               </V2Text>
             )}
           </SettingsPanel>
@@ -179,7 +245,7 @@ export default function App() {
   return (
     <DesktopShell
       active={route}
-      engineEndpoint={LOCAL_MASTER_ENDPOINT}
+      engineEndpoint={coordinatorEndpoint}
       memValue={0.4}
       onCycleRole={advanceRole}
       onNavigate={setRoute}

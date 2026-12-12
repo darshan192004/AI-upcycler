@@ -9,9 +9,9 @@ module.exports = {
   project: {
     windows: {
       sourceDir: 'windows',
-      solutionFile: 'windows/AiUpcyclerDesktop.sln',
+      solutionFile: 'AiUpcyclerDesktop.sln',
       project: {
-        projectFile: 'windows/AiUpcyclerDesktop/AiUpcyclerDesktop.vcxproj',
+        projectFile: 'AiUpcyclerDesktop/AiUpcyclerDesktop.vcxproj',
       },
     },
   },

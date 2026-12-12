@@ -566,3 +566,62 @@ checks green; the merge covers the device-free implementation only.
 - [ ] Camera QR scan on the worker join panels is not mounted (manual paste of the copyable payload works); mount the scanner (mobile `QrScanner`/desktop equivalent) to complete scan-to-join.
 - [ ] Text entry (chat prompt, image prompt, pairing-code paste) was not automatable through the gesture-only tapper; flows are covered by Jest/component tests but not typed on-device. Add accessibility `ACTION_SET_TEXT` support to the test harness if reintroduced.
 - [ ] Note: a stale `TapService` entry may remain in the phone's secure accessibility settings after the harness removal; harmless (service class no longer exists) — toggle it off in Settings > Accessibility if prompted.
+
+## Desktop native runtime + Windows LanJoin (2026-12-12)
+
+Supersedes the "desktop native runtime still blocked" and "chat still demo"
+lines above.
+
+- [x] Windows toolchain provisioned on D: — VS2026 BuildTools 18.13
+  (`D:\studio\vs2026bt`, MSVC v145, Windows SDKs 26100 + 22621), dotnet
+  8.0.428 user-local, portable pwsh 7.7.1, NuGet cache on D:. The
+  `run-windows` CLI needs `vswhere -products *` on this host; direct MSBuild
+  of `AiUpcyclerDesktop.vcxproj` (with SolutionPath/Dir props) is the working
+  build path.
+- [x] Desktop Release app launches via manual loose AppX registration
+  (Developer Mode on; layout `D:\ai-upcycler-target\desktop-layout`). The
+  `.Package` wapproj MSIX build remains blocked: VS2026 catalog
+  DesktopBridge/UWP components were not applied (elevated modify repeatedly
+  canceled at UAC); a staged DesktopBridge payload via `/p:WapProjPath` gets
+  past the DesktopBridge import but VS MSBuild still cannot resolve
+  `Microsoft.NET.Sdk`. Manual loose registration is the local deployment path
+  until one of those is fixed.
+- [x] `react-native.config.js` windows paths corrected relative to
+  `sourceDir` so RNW config/autolink resolves the project.
+- [x] **Windows `LanJoin` native module**
+  (`apps/desktop/windows/AiUpcyclerDesktop/LanJoinModule.h`):
+  StreamSocketListener, POST /join only, 64 KB cap, long-poll
+  `next()`/`respond()` mirroring Android, private-IPv4 LAN address
+  detection, bodies never logged. Header read uses byte-at-a-time
+  `LoadAsync(1)` — `LoadAsync(n>1)` blocks until n bytes arrive or the
+  sender closes, which hung every probe on keep-open HTTP sockets.
+- [x] **Desktop JS wiring fixed:** `apps/desktop/App.tsx` now starts the
+  listener (`startLanListener` + `createLiveMasterJoinEndpoint` over a
+  `clusterRef`) when role=MASTER and threads the real endpoint into
+  Topology/Settings/Loopback/shell. Root cause of valid-QR 401s: Topology
+  received raw `setCluster`, bypassing the ref the join handler reads — now
+  `setClusterState`. Settings copy corrected (chat is real via the local
+  llama-server from `82f139d`; images remain a labelled 1x1 placeholder;
+  secrets in-memory).
+- [x] **Desktop-as-master joins verified on hardware:** `0.0.0.0:1420`
+  LISTENING owned by the app; empty body -> 400 `invalid_request`; bogus
+  session -> 401 `unknown_session`; valid QR join (QR generated in Topology
+  "Pair Worker", decoded from screenshot in memory, screenshots deleted
+  after use) -> 200 `{ok:true,deviceId}` and the worker renders in the
+  Topology slot. Windows Firewall allow prompt approved by user.
+- [x] One `0xc00000fd` stack-overflow crash was observed on a QR-regenerate
+  click in the pre-fix build; not reproduced after the rebuild (fresh
+  generate + valid join + relaunch stable). Keep monitoring.
+- [ ] Desktop telemetry is still demo-valued (Tensor Control / Topology
+  host-hardware numbers): no Windows `getDeviceMetrics` bridge yet. Mobile
+  telemetry is live; add the Windows equivalent (same shape, unavailable
+  renders as missing glyph, never invented).
+- [ ] Desktop one-time-code (schema 2) join not separately re-proven after
+  the LanJoin wiring (QR path is proven; OTP display was verified on phone
+  earlier). Camera QR scan remains unmounted on both apps' join panels.
+- [ ] Real in-app image generation still pending (labelled 1x1 placeholder).
+- [x] Gates this round: `pnpm typecheck` PASS, `pnpm lint` PASS,
+  `pnpm test` PASS (30 files, 270 tests), mobile Jest 68/68 PASS,
+  desktop Jest 1/1 PASS (`--forceExit`: Jest does not exit on open handles
+  after the App render test — the earlier "hang" was post-test idle, the
+  suite itself runs in ~5-9s).

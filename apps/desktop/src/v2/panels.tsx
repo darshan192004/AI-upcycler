@@ -622,11 +622,11 @@ export function SettingsPanel({
       </Surface>
 
       <Surface>
-        <V2Text variant="headline-md">Local demo shell</V2Text>
+        <V2Text variant="headline-md">Local runtime</V2Text>
         <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
-          Screens run on device-free placeholder adapters: a local demo chunk stream, a 1x1
-          placeholder image, and an in-memory secret store. No provider key is persisted and
-          no device evidence is produced.
+          Chat streams from the local llama-server (127.0.0.1:18080). Images still use a
+          labelled 1x1 placeholder and secrets stay in an in-memory store. No provider key
+          is persisted.
         </V2Text>
       </Surface>
 
