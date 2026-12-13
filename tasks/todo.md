@@ -732,9 +732,21 @@ lines above.
   deep worktrees) and a resolvable `hermes-compiler` for the bundle
   task (junction into the build tree's node_modules worked; the
   `react.hermesCommand` property alone was ignored by the plugin).
-- [ ] Remaining operator item: phone-typed chat/image prompts — now
-  scriptable via tapper `SET_TEXT` if ever needed for verification;
-  real users type normally. Nothing else outstanding.
+- [x] **Release-build cleartext + phone chat verified (branch
+  `fix/mobile-cleartext-release`):** the RN template placeholder
+  `${usesCleartextTraffic}` resolves to `false` for release, silently
+  breaking all local HTTP (chat "token stream could not be read",
+  LAN pairing) while debug builds worked. Fixed by hardcoding
+  `android:usesCleartextTraffic="true"` in the main manifest (every
+  endpoint is localhost/LAN by design; rationale comment in-manifest).
+  Phone chat then verified end-to-end on the release APK via tapper
+  `SET_TEXT` (full prompt, real reply, COMPLETE). Also fixed the chat
+  exec chip overflowing phone widths (width-aware label; three flex
+  variants appeared to do nothing because the Gradle bundle task was
+  wrongly UP-TO-DATE across incremental builds — deleting
+  `generated/assets/react` + the Metro cache forced a true rebundle;
+  hash-verify APKs when behavior contradicts source).
+- Nothing else outstanding.
 
 ## Remaining-items sweep (2026-12-12)
 
