@@ -703,17 +703,37 @@ lines above.
   (implicit broadcasts are blocked for targetSdk 34 receivers). Verified
   on hardware: full tab navigation + captures (Worker gauge, Telemetry
   thermal trace with honest NO COORDINATOR state, Models empty state,
-  Settings with real device count). Limitation: gestures only — no text
-  injection, so phone-typed chat prompts still need hands on the phone.
-  Magisk modules that force `persist.security.adbinput=1` exist but need
-  root/bootloader unlock (data wipe) — rejected as disproportionate.
-- [ ] Remaining operator items: phone-typed chat/image prompts need
-  hands on the phone (tapper cannot inject text); mobile Models catalog
-  registration path exists via the shared screen logic but no file
-  picker (path import on desktop; mobile import form still pending if
-  wanted — `@react-native-documents/picker` is the maintained successor
-  to the deprecated `react-native-document-picker`; needs native install
-  + APK rebuild).
+  Settings with real device count). Magisk modules that force
+  `persist.security.adbinput=1` exist but need root/bootloader unlock
+  (data wipe) — rejected as disproportionate.
+- [x] **Tapper extended to node click + text injection:** MIUI's
+  DocumentsUI ignores dispatched gestures on file rows, so the tapper
+  gained `CLICK_TEXT` (accessibility `ACTION_CLICK` on the node matching
+  `--es text`) and `SET_TEXT` (`ACTION_SET_TEXT` on the focused/first
+  editable node), both via the same explicit-broadcast receiver. Gotcha
+  found by logcat: `canRetrieveWindowContent` must be `true` or
+  `getRootInActiveWindow()` returns null for both. Caveat: every tapper
+  update resets the accessibility master toggle (one re-enable tap).
+- [x] **Mobile GGUF file picker (branch `fix/mobile-file-picker`):**
+  `@react-native-documents/picker` v12 (SAF) wired into mobile
+  `ModelsScreen`: Import GGUF → pick local `.gguf` → confirm name +
+  provider-reported byte size → enter layer count → `registerModel`
+  (same semantics as desktop import-by-path). Virtual/online-only,
+  non-GGUF, and size-less picks are rejected with an honest message;
+  picker cancellation is silent (`errorCodes.OPERATION_CANCELED`).
+  Jest: inert picker mock in `jest.setup.js` (the package's ESM entry
+  cannot be parsed by Jest; the ModelsScreen suite registers its own
+  functional mock) — 5 new tests, mobile Jest 93/93. Release APK built
+  and **verified end-to-end on the phone** via the tapper: picked a
+  staged `test-model.gguf`, injected `28` layers, registered
+  (`1 model(s) owned`, content URI, `28 LAYERS`). Build notes: release
+  builds need a short checkout path (Windows MAX_PATH breaks CMake in
+  deep worktrees) and a resolvable `hermes-compiler` for the bundle
+  task (junction into the build tree's node_modules worked; the
+  `react.hermesCommand` property alone was ignored by the plugin).
+- [ ] Remaining operator item: phone-typed chat/image prompts — now
+  scriptable via tapper `SET_TEXT` if ever needed for verification;
+  real users type normally. Nothing else outstanding.
 
 ## Remaining-items sweep (2026-12-12)
 
