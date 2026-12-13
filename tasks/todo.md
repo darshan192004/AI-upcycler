@@ -679,12 +679,29 @@ lines above.
   the phone verified after merge: new Worker screen renders live thermal
   gauge (37.0C IDLE), ASSIGNED/FREE single-row footer, power icon, honest
   header tone; no fatals.
-- [ ] Remaining operator items: MSIX packaging (admin VS modify, as
-  before); mobile scanner preview tap-through and phone-typed chat/image
-  prompts need hands on the phone (MIUI blocks synthetic input); mobile
+- [x] **MSIX packaging unblocked without the wapproj path:** the
+  `.Package` project still needs the DesktopBridge SDK payload, but the
+  manual route works — `makeappx pack` the loose layout + `signtool sign`
+  with a self-signed cert matching the manifest Publisher (`CN=darsh`,
+  one-time import into `LocalMachine\TrustedPeople` for sideload trust,
+  error 0x800B0109 otherwise). All manifest framework deps (VCLibs
+  UWPDesktop 14.0.33728, WindowsAppRuntime 1.8, UI.Xaml 2.8) are present
+  machine-wide. Verified on hardware: packed (23.9 MB), signed, installed
+  to WindowsApps, launched and rendered. Reusable script:
+  `apps/desktop/scripts/package-msix.ps1` (layout -> pack -> sign ->
+  optional install). Launch quirk: use a single backslash in
+  `shell:AppsFolder\<family>!App` (double backslash silently no-ops).
+- [ ] Remaining operator items: mobile scanner preview tap-through and
+  phone-typed chat/image prompts need hands on the phone (MIUI blocks
+  synthetic input; alternatives researched — enable Developer options ->
+  "USB debugging (Security settings)" for official `adb shell input`, or
+  interactive control via `scrcpy --mouse=uhid --keyboard=uhid` (3.3.4 in
+  `D:\ai-upcycler-target\tools\scrcpy`) which uses kernel HID instead of
+  InputManager injection; Shizuku is the scriptable fallback); mobile
   Models catalog registration path exists via the shared screen logic but
   no file picker (path import on desktop; mobile import form still
-  pending if wanted).
+  pending if wanted — `@react-native-documents/picker` is the maintained
+  successor to the deprecated `react-native-document-picker`).
 
 ## Remaining-items sweep (2026-12-12)
 

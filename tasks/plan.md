@@ -270,5 +270,13 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   edge-bar primitive (the `react-native-svg` Windows project cannot build
   Release|x64 under direct MSBuild; the clipboard npm package has the same
   limitation, solved with a small native Win32 clipboard method).
-- Remaining operator items unchanged: MSIX packaging needs the elevated
-  VS Installer modify; phone-side tap-throughs need hands on the device.
+- MSIX packaging solved via the manual MakeAppx/SignTool route (no
+  DesktopBridge workload): pack the loose layout, sign with a Publisher-
+  matching dev cert (one-time machine TrustedPeople import), install and
+  launch verified on hardware. Script:
+  `apps/desktop/scripts/package-msix.ps1`. The wapproj path remains
+  blocked on the missing SDK payload and is no longer on the critical
+  path.
+- Remaining operator item: phone-side tap-throughs need hands on the
+  device (or the MIUI "USB debugging (Security settings)" toggle /
+  scrcpy UHID — see `tasks/todo.md`).
