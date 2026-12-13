@@ -257,3 +257,18 @@ and Windows remain blocked, and the app still uses labelled local adapters.
   Manual loose AppX registration is the deployment path until then.
 - Gates: typecheck/lint pass; root 298 tests, mobile Jest 78, desktop
   Jest 1 — all green. See `tasks/todo.md` (Remaining-items sweep).
+
+## Same-to-same parity round (2026-12-13)
+
+- Desktop screens now match the Stitch references screen-by-screen: V2
+  Tensor/Workbench/Topology (live traces, measured hero stats, plan-derived
+  rack, dashed mesh, prompt-block workbench) and V1 Models / Inference &
+  API / Settings / Activity Logs (new route), all on the shared token
+  system. Fabricated design numbers were replaced with measured values or
+  honest unassigned/empty states throughout.
+- Icon strategy: exact Material Symbols geometry drawn with the shared
+  edge-bar primitive (the `react-native-svg` Windows project cannot build
+  Release|x64 under direct MSBuild; the clipboard npm package has the same
+  limitation, solved with a small native Win32 clipboard method).
+- Remaining operator items unchanged: MSIX packaging needs the elevated
+  VS Installer modify; phone-side tap-throughs need hands on the device.

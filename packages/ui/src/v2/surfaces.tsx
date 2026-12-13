@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: v2Space.sm,
     justifyContent: 'center',
-    minHeight: 36,
+    minHeight: 40,
     paddingHorizontal: v2Space.lg,
     paddingVertical: v2Space.xs,
   },

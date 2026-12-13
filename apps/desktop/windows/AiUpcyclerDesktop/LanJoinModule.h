@@ -11,6 +11,10 @@
 
 #include <atomic>
 #include <cctype>
+#include <cstring>
+#include <future>
+#include <string>
+#include <thread>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -24,6 +28,7 @@
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Networking.Sockets.h>
 #include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.ApplicationModel.DataTransfer.h>
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -36,6 +41,7 @@ using namespace winrt::Windows::Networking;
 using namespace winrt::Windows::Networking::Connectivity;
 using namespace winrt::Windows::Networking::Sockets;
 using namespace winrt::Windows::Storage::Streams;
+using namespace winrt::Windows::ApplicationModel::DataTransfer;
 
 REACT_MODULE(LanJoinModule, L"LanJoin")
 struct LanJoinModule {
@@ -144,6 +150,61 @@ struct LanJoinModule {
       // Resolve with whatever was collected; JS treats missing fields as unknown.
     }
     promise.Resolve(std::move(result));
+  }
+
+  // Copy text to the system clipboard. WinRT SetContent succeeds but the
+  // content vanishes when the STA thread exits (ownership dies with the
+  // apartment), so use the Win32 clipboard owned by the desktop window on a
+  // short-lived STA thread, joined before settling.
+  REACT_METHOD(SetClipboardText, L"setClipboardText")
+  void SetClipboardText(std::string text, ReactPromise<void> promise) noexcept {
+    auto task = std::packaged_task<bool()>([text]() -> bool {
+      try {
+        winrt::init_apartment(winrt::apartment_type::single_threaded);
+      } catch (...) {
+        return false;
+      }
+      if (!OpenClipboard(GetDesktopWindow())) {
+        return false;
+      }
+      EmptyClipboard();
+      int wlen = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+      std::wstring wide(static_cast<size_t>(wlen > 0 ? wlen : 1), L'\0');
+      if (wlen > 0) {
+        MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), wlen);
+      }
+      size_t bytes = wide.size() * sizeof(wchar_t);
+      HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+      if (mem == nullptr) {
+        CloseClipboard();
+        return false;
+      }
+      void* dst = GlobalLock(mem);
+      if (dst == nullptr) {
+        GlobalFree(mem);
+        CloseClipboard();
+        return false;
+      }
+      std::memcpy(dst, wide.c_str(), bytes);
+      GlobalUnlock(mem);
+      HANDLE prev = SetClipboardData(CF_UNICODETEXT, mem);
+      if (prev == nullptr) {
+        GlobalFree(mem);
+        CloseClipboard();
+        return false;
+      }
+      CloseClipboard();
+      winrt::uninit_apartment();
+      return true;
+    });
+    auto future = task.get_future();
+    std::thread worker(std::move(task));
+    worker.join();
+    if (future.get()) {
+      promise.Resolve();
+    } else {
+      promise.Reject(ReactError{"clipboard_failed", "Could not copy to the clipboard.", {}});
+    }
   }
 
   // Cryptographically secure hex (BCrypt), mirroring Android SecureRandom.

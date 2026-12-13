@@ -23,9 +23,6 @@ import type { ClusterState, ModelCatalogState } from '@ai-upcycler/engine-client
 import type { ImageSize } from '@ai-upcycler/ui';
 import { formatBytes, useLiveDeviceMetrics } from '../deviceMetrics';
 
-const DEMO_NOTE =
-  'Demo telemetry — this shell runs on placeholder adapters and does not collect device sensors.';
-
 /* ------------------------------------------------------------- worker */
 
 export interface WorkerPanelProps {
@@ -33,64 +30,83 @@ export interface WorkerPanelProps {
   deviceName: string;
   active: boolean;
   onStop: () => void;
+  assignment?: { startLayer: number; endLayer: number; totalLayers: number } | null;
 }
 
 export function WorkerPanel({
   roleLabel,
-  deviceName,
   active,
   onStop,
+  assignment = null,
 }: WorkerPanelProps): ReactElement {
   const metrics = useLiveDeviceMetrics();
+  const gaugeValue = active
+    ? metrics.thermalC !== null
+      ? Math.min(1, Math.max(0, metrics.thermalC / 45))
+      : (metrics.memUsedFraction ?? 0)
+    : 0;
+  const caption = !active
+    ? 'IDLE'
+    : metrics.thermalC === null
+      ? '—'
+      : metrics.thermalC >= 42
+        ? 'HIGH'
+        : 'NOMINAL';
+  const sliceCount =
+    assignment !== null ? assignment.endLayer - assignment.startLayer + 1 : 0;
+
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Surface dotMatrix style={styles.gaugeCard}>
         <Gauge
-          caption={active ? 'NOMINAL' : 'IDLE'}
+          caption={caption}
+          captionColor={caption === 'HIGH' ? v2Colors.warning : v2Colors.secondary}
           label={metrics.thermalC !== null ? `${metrics.thermalC.toFixed(1)}°C` : '—'}
-          value={active ? (metrics.memUsedFraction ?? 0) : 0}
-        >
-          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-            {active ? 'ACTIVE WEIGHTS' : 'NO ASSIGNMENT'}
-          </V2Text>
-        </Gauge>
+          value={gaugeValue}
+        />
         <View style={styles.gaugeFooter}>
-          <MetricRow label="ASSIGNED" value={active ? 'L16–L25' : 'none'} />
-          <MetricRow label="FREE RAM" value={formatBytes(metrics.availMemBytes)} />
-          <MetricRow
-            label="BATTERY"
-            value={
-              metrics.batteryPercent !== null
-                ? `${Math.round(metrics.batteryPercent)}%${metrics.charging ? ' · charging' : ''}`
-                : '—'
-            }
-          />
+          <View style={styles.footerRow}>
+            <View style={styles.footerSide}>
+              <V2Text variant="label-sm" color={v2Colors.onSurfaceVariant}>
+                ASSIGNED:
+              </V2Text>
+              <V2Text variant="body-md">
+                {assignment !== null
+                  ? `L${assignment.startLayer}–L${assignment.endLayer}`
+                  : 'none'}
+              </V2Text>
+            </View>
+            <View style={styles.footerSide}>
+              <V2Text variant="label-sm" color={v2Colors.onSurfaceVariant}>
+                FREE RAM
+              </V2Text>
+              <V2Text variant="body-md" color={v2Colors.primary}>
+                {formatBytes(metrics.availMemBytes)}
+              </V2Text>
+            </View>
+          </View>
         </View>
       </Surface>
 
-      <Surface>
-        <LayerStrip start={16} count={10} tone={active ? 'secondary' : 'primary'} />
-      </Surface>
+      {assignment !== null && (
+        <Surface>
+          <LayerStrip
+            count={sliceCount}
+            start={assignment.startLayer}
+            tone="primary"
+            trailing={`${sliceCount} / ${assignment.totalLayers} LAYERS`}
+          />
+        </Surface>
+      )}
 
       <Button
         disabled={!active}
-        icon={<V2Icon color={active ? v2Colors.onErrorContainer : v2Colors.outline} name="stop" size={16} />}
+        icon={<V2Icon color={active ? v2Colors.onErrorContainer : v2Colors.outline} name="power" size={16} />}
         label={active ? 'Stop RPC Worker' : `${roleLabel} · no worker`}
         onPress={onStop}
         style={active ? styles.stopButton : undefined}
         variant={active ? 'danger' : 'secondary'}
       />
-
-      <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-        {deviceName} · L16–L25 tensor slice
-      </V2Text>
-      <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-        {metrics.available
-          ? `Live device metrics from the Android native bridge, polled every 2s.${
-              metrics.thermalC === null ? ' Thermal sensor is not exposed by this device.' : ''
-            }`
-          : DEMO_NOTE}
-      </V2Text>
     </ScrollView>
   );
 }
@@ -105,41 +121,23 @@ export interface TelemetryPanelProps {
 export function TelemetryPanel({ coordinatorEndpoint, chat }: TelemetryPanelProps): ReactElement {
   const [tab, setTab] = useState<'telemetry' | 'chat'>('telemetry');
   const metrics = useLiveDeviceMetrics();
-  const [rttSamples, setRttSamples] = useState<readonly number[]>([]);
+  const [thermalHistory, setThermalHistory] = useState<readonly number[]>([]);
 
-  // Real round-trip time to the coordinator endpoint, sampled every 2s.
   useEffect(() => {
-    let cancelled = false;
-    const probe = async (): Promise<void> => {
-      const start = Date.now();
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1500);
-        await fetch(coordinatorEndpoint, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!cancelled) {
-          const elapsed = Date.now() - start;
-          setRttSamples((prev) => [...prev.slice(-23), elapsed]);
-        }
-      } catch {
-        if (!cancelled) {
-          setRttSamples((prev) => [...prev.slice(-23), -1]);
-        }
-      }
-    };
-    void probe();
-    const timer = setInterval(() => void probe(), 2000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [coordinatorEndpoint]);
+    if (metrics.thermalC !== null) {
+      setThermalHistory((previous) => [...previous.slice(-47), metrics.thermalC!]);
+    }
+  }, [metrics.updatedAt]);
 
-  const reachable = rttSamples.filter((ms) => ms >= 0);
-  const lastRtt = reachable.length > 0 ? reachable[reachable.length - 1]! : null;
-  const tracePoints = reachable.map(
-    (ms, index) => [index * 12.5, 74 - (Math.min(ms, 60) / 60) * 64] as const,
-  );
+  const paired = coordinatorEndpoint.startsWith('http');
+  const hostPort = coordinatorEndpoint.replace(/^https?:\/\//, '');
+  const thermalPoints =
+    thermalHistory.length >= 2
+      ? thermalHistory.map(
+          (value, index) =>
+            [index * (300 / 47), 88 - (Math.min(50, Math.max(0, value)) / 50) * 72] as const,
+        )
+      : ([[0, 88], [300, 88]] as const);
   const updatedText =
     metrics.updatedAt !== null
       ? `Live · updated ${new Date(metrics.updatedAt).toLocaleTimeString()}`
@@ -166,41 +164,36 @@ export function TelemetryPanel({ coordinatorEndpoint, chat }: TelemetryPanelProp
             <View style={styles.cardHeader}>
               <View style={styles.column}>
                 <V2Text variant="mono-sm" color={v2Colors.secondary}>
-                  PAIRED COORDINATOR
+                  {paired ? 'PAIRED COORDINATOR' : 'NO COORDINATOR'}
                 </V2Text>
-                <V2Text variant="title-lg">Desktop Host</V2Text>
+                <V2Text variant="title-lg">
+                  {paired ? `Desktop Host · ${hostPort}` : 'Desktop Host'}
+                </V2Text>
               </View>
-              <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                {coordinatorEndpoint}
-              </V2Text>
+              <V2Icon color={v2Colors.primary} name="lan" size={24} />
             </View>
           </Surface>
 
-          <Surface>
-            <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-              LAN PING · RESPONSE TIME
-            </V2Text>
-            <View style={styles.trace}>
-              <TraceCanvas
-                cursorDotY={tracePoints.length > 0 ? tracePoints[tracePoints.length - 1]![1] : 74}
-                cursorX={tracePoints.length > 0 ? tracePoints[tracePoints.length - 1]![0] : 0}
-                drawDurationMs={v2Motion.oscilloscopeDraw}
-                gridY={[24, 56]}
-                height={84}
-                series={[{ color: v2Colors.primary, points: tracePoints, width: 2 }]}
-                viewHeight={84}
-                viewWidth={300}
-              />
-            </View>
-            <View style={styles.traceFooter}>
-              <V2Text variant="mono-sm" color={v2Colors.primary}>
-                {lastRtt !== null ? `${lastRtt} ms` : '— unreachable'}
+          <Surface dotMatrix>
+            <View style={styles.traceHeader}>
+              <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+                THERMAL TRACE
               </V2Text>
               <V2Text variant="mono-sm" color={v2Colors.success}>
                 {metrics.thermalC !== null
-                  ? `${metrics.thermalC.toFixed(1)}°C NOMINAL`
+                  ? `${metrics.thermalC.toFixed(1)}°C / 45.0°C MAX`
                   : 'THERMAL UNAVAILABLE'}
               </V2Text>
+            </View>
+            <View style={styles.trace}>
+              <TraceCanvas
+                drawDurationMs={v2Motion.oscilloscopeDraw}
+                gridY={[24, 56]}
+                height={96}
+                series={[{ color: v2Colors.success, points: thermalPoints, width: 2.5 }]}
+                viewHeight={96}
+                viewWidth={300}
+              />
             </View>
           </Surface>
 
@@ -215,6 +208,7 @@ export function TelemetryPanel({ coordinatorEndpoint, chat }: TelemetryPanelProp
                       ? `${Math.round(metrics.batteryPercent)}%${metrics.charging ? ' · charging' : ''}`
                       : '—'
                   }
+                  valueColor={v2Colors.primary}
                 />
                 <Meter
                   color={v2Colors.primary}
@@ -230,6 +224,7 @@ export function TelemetryPanel({ coordinatorEndpoint, chat }: TelemetryPanelProp
                       ? `${Math.round(metrics.memUsedFraction * 100)}% · ${formatBytes(metrics.availMemBytes)} free`
                       : '—'
                   }
+                  valueColor={v2Colors.secondary}
                 />
                 <Meter color={v2Colors.secondary} height={6} value={metrics.memUsedFraction ?? 0} />
               </View>
@@ -237,9 +232,10 @@ export function TelemetryPanel({ coordinatorEndpoint, chat }: TelemetryPanelProp
                 <MetricRow
                   label="NETWORK RX"
                   value={metrics.rxMbps !== null ? `${metrics.rxMbps.toFixed(1)} Mbps` : '—'}
+                  valueColor={v2Colors.primary}
                 />
                 <Meter
-                  color={v2Colors.onSurfaceVariant}
+                  color={v2Colors.primary}
                   height={6}
                   value={metrics.rxMbps !== null ? Math.min(1, metrics.rxMbps / 100) : 0}
                 />
@@ -358,10 +354,11 @@ export function MobileSettingsPanel({
       </Surface>
 
       <Surface>
-        <V2Text variant="title-lg">Local demo shell</V2Text>
+        <V2Text variant="title-lg">Live bridges</V2Text>
         <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
-          Screens run on device-free placeholder adapters. No provider key is persisted and no
-          device evidence is produced.
+          Telemetry, pairing and chat use live device bridges and the local llama-server.
+          Images use a local diffusion server with a labelled placeholder fallback. No
+          provider key is persisted.
         </V2Text>
       </Surface>
 
@@ -431,10 +428,19 @@ const styles = StyleSheet.create({
     gap: v2Space.md,
     marginVertical: v2Space.md,
   },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  footerSide: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.sm,
+  },
   gaugeCard: {
     alignItems: 'center',
     gap: v2Space.lg,
-    paddingVertical: v2Space.xl,
+    padding: v2Space.xl,
   },
   gaugeFooter: {
     alignSelf: 'stretch',
@@ -477,7 +483,7 @@ const styles = StyleSheet.create({
     borderRadius: v2Radius.sm,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 32,
+    minHeight: 44,
   },
   segmentItemActive: {
     backgroundColor: v2Colors.surfaceElevated,
@@ -487,6 +493,11 @@ const styles = StyleSheet.create({
   },
   trace: {
     marginVertical: v2Space.md,
+  },
+  traceHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   traceFooter: {
     flexDirection: 'row',

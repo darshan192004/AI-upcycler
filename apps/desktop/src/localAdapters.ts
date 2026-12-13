@@ -32,6 +32,25 @@ export const LOCAL_LLM_MODEL = 'qwen2.5-0.5b-instruct-q4_k_m';
 
 interface LlmChatCompletion {
   choices?: readonly { message?: { content?: string } }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  timings?: {
+    prompt_per_second?: number;
+    predicted_per_second?: number;
+    predicted_ms_per_token?: number;
+  };
+}
+
+/** Measured generation stats reported by llama-server for the last reply. */
+export interface LlmPerfStats {
+  promptPerSecond: number | null;
+  predictedPerSecond: number | null;
+  msPerToken: number | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+}
+
+function finiteOrNull(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /**
@@ -46,6 +65,7 @@ export async function* createLlmChatChunks(
   prompt: string,
   requestId: string,
   endpoint: string = LOCAL_LLM_ENDPOINT,
+  onStats?: (stats: LlmPerfStats) => void,
 ): AsyncGenerator<unknown> {
   const deviceId = LOCAL_MASTER_DEVICE_ID;
   let response: Response;
@@ -69,6 +89,13 @@ export async function* createLlmChatChunks(
   }
 
   const json = (await response.json()) as LlmChatCompletion;
+  onStats?.({
+    promptPerSecond: finiteOrNull(json.timings?.prompt_per_second),
+    predictedPerSecond: finiteOrNull(json.timings?.predicted_per_second),
+    msPerToken: finiteOrNull(json.timings?.predicted_ms_per_token),
+    promptTokens: finiteOrNull(json.usage?.prompt_tokens),
+    completionTokens: finiteOrNull(json.usage?.completion_tokens),
+  });
   const content = json.choices?.[0]?.message?.content ?? '';
   for (const word of content.split(/(?<=\s)/)) {
     if (word.length > 0) {
