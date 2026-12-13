@@ -5,6 +5,7 @@ import {
   createFetchJoinTransport,
   createLanJoinHandler,
   createLiveMasterJoinEndpoint,
+  listDevices,
   setNativeRandomHexProvider,
   type ClusterState,
   type ModelCatalogState,
@@ -21,7 +22,7 @@ import {
 } from '@ai-upcycler/ui';
 import {
   LOCAL_MASTER_DEVICE_ID,
-  LOCAL_MASTER_ENDPOINT,
+
   LOCAL_REQUEST_ID,
   createLlmChatChunks,
   createLocalImageGenerator,
@@ -155,7 +156,15 @@ export default function App() {
   }, []);
 
   const roleLabel = ROLE_LABELS[role];
-  const coordinatorEndpoint = lanState.status === 'ready' ? lanState.endpoint : LOCAL_MASTER_ENDPOINT;
+  const coordinatorEndpoint =
+    lanState.status === 'ready' ? lanState.endpoint : 'No coordinator paired';
+  const workerAssignment = ((): { startLayer: number; endLayer: number; totalLayers: number } | null => {
+    const plan = catalog.activePlan;
+    const found = plan?.assignments.find((assignment) => assignment.deviceId === workerDevice.deviceId);
+    return found && plan
+      ? { startLayer: found.startLayer, endLayer: found.endLayer, totalLayers: plan.totalLayers }
+      : null;
+  })();
 
   const headerStatus =
     role === 'master'
@@ -174,6 +183,7 @@ export default function App() {
         return (
           <WorkerPanel
             active={role === 'worker'}
+            assignment={workerAssignment}
             deviceName={workerDevice.name}
             onStop={(): void => setRole('off')}
             roleLabel={roleLabel}
@@ -207,7 +217,7 @@ export default function App() {
       case 'settings':
         return (
           <MobileSettingsPanel
-            deviceCount={role === 'master' ? 1 : 0}
+            deviceCount={listDevices(cluster).length}
             deviceId={workerDevice.deviceId}
             onCycleRole={advanceRole}
             platform={Platform.OS}

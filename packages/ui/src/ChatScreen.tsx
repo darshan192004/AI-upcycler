@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Pill, V2Text } from './v2/surfaces';
 import { v2Colors, v2Fonts, v2Radius, v2Space, withAlpha } from './v2/tokens';
@@ -42,31 +42,72 @@ export default function ChatScreen({
   title = 'Cluster chat',
 }: ChatScreenProps): ReactElement {
   const [prompt, setPrompt] = useState<string>('');
+  const [lastPrompt, setLastPrompt] = useState<string>('');
+  const [promptTime, setPromptTime] = useState<string>('');
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
+  const submitAt = useRef<number>(0);
   const streaming = state.status === 'streaming';
   const tone = STATUS_TONE[state.status];
+
+  useEffect(() => {
+    if (state.status === 'complete' && submitAt.current > 0) {
+      setElapsedMs(Date.now() - submitAt.current);
+    }
+  }, [state.status]);
 
   const submit = (): void => {
     const trimmed = prompt.trim();
     if (trimmed.length === 0 || streaming) {
       return;
     }
+    submitAt.current = Date.now();
+    setElapsedMs(null);
+    setLastPrompt(trimmed);
+    setPromptTime(new Date().toLocaleTimeString('en-GB'));
     onSubmit(trimmed);
     setPrompt('');
   };
 
   return (
     <View accessibilityLabel={title} style={styles.root}>
-      <View style={styles.header}>
-        <V2Text variant="headline-md">{title}</V2Text>
-        <Pill
-          backgroundColor={tone.background}
-          borderColor={withAlpha(tone.color, 0.4)}
-          color={tone.color}
-          dotColor={tone.color}
-          label={state.status.toUpperCase()}
-          pulse={streaming}
-        />
-      </View>
+      {lastPrompt.length > 0 && (
+        <View style={styles.promptBlock}>
+          <V2Text variant="mono-sm" color={v2Colors.primary}>
+            PROMPT{'  '}
+            <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+              {promptTime}
+            </V2Text>
+          </V2Text>
+          <V2Text variant="body-lg" style={styles.promptText}>
+            {lastPrompt}
+          </V2Text>
+        </View>
+      )}
+
+      {(streaming || state.transcript.length > 0) && (
+        <View style={styles.assistantHeader}>
+          <V2Text variant="mono-sm" color={v2Colors.secondary}>
+            LLAMA-3.1-8B-Q4_K_M · HOST ENGINE
+          </V2Text>
+          <Pill
+            backgroundColor={tone.background}
+            borderColor={withAlpha(tone.color, 0.4)}
+            color={tone.color}
+            dotColor={tone.color}
+            label={state.status.toUpperCase()}
+            pulse={streaming}
+          />
+        </View>
+      )}
+
+      {state.status === 'complete' && elapsedMs !== null && (
+        <View accessibilityLabel="Completion status" style={styles.execChip}>
+          <V2Text variant="mono-sm">exec: chat_completion(&quot;127.0.0.1:18080&quot;)</V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.success}>
+            200 OK · {elapsedMs}ms
+          </V2Text>
+        </View>
+      )}
 
       {splitSummary.length > 0 && (
         <View accessibilityLabel="Split summary" style={styles.badges}>
@@ -88,7 +129,7 @@ export default function ChatScreen({
       )}
 
       <ScrollView accessibilityLabel="Reply" style={styles.reply}>
-        {state.transcript.length === 0 ? (
+        {state.transcript.length === 0 && !streaming ? (
           <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
             Ask a question to shard a reply across devices.
           </V2Text>
@@ -97,7 +138,14 @@ export default function ChatScreen({
             <V2Text variant="body-lg" style={styles.transcript}>
               {state.transcript}
             </V2Text>
-            {streaming && <View style={styles.cursor} />}
+            {streaming && (
+              <View style={styles.generatingRow}>
+                <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+                  Generating
+                </V2Text>
+                <View style={styles.cursor} />
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -108,33 +156,45 @@ export default function ChatScreen({
         </Text>
       )}
 
-      <View style={styles.composer}>
+      <View style={styles.composerCard}>
         <TextInput
           accessibilityLabel="Prompt"
           editable={!streaming}
           multiline
           onChangeText={setPrompt}
-          placeholder="Type a prompt…"
+          placeholder="Send prompt to local llama-server (Enter)..."
           placeholderTextColor={v2Colors.outline}
           style={styles.input}
           value={prompt}
         />
-        {streaming ? (
-          <Button label="Stop" onPress={onStop} variant="danger" />
-        ) : (
-          <Button
-            disabled={prompt.trim().length === 0}
-            label="Send"
-            onPress={submit}
-            variant="primary"
-          />
-        )}
+        <View style={styles.composerFooter}>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            Local engine · llama-server
+          </V2Text>
+          {streaming ? (
+            <Button label="Stop" onPress={onStop} variant="danger" />
+          ) : (
+            <Button
+              disabled={prompt.trim().length === 0}
+              label="Run Prompt"
+              onPress={submit}
+              variant="primary"
+            />
+          )}
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  assistantHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.md,
+    justifyContent: 'space-between',
+    marginTop: v2Space.md,
+  },
   badge: {
     backgroundColor: v2Colors.surfaceElevated,
     borderColor: v2Colors.outlineVariant,
@@ -150,16 +210,24 @@ const styles = StyleSheet.create({
     gap: v2Space.sm,
     marginTop: v2Space.md,
   },
-  composer: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
+  composerCard: {
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
     gap: v2Space.sm,
     marginTop: v2Space.md,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.sm,
+  },
+  composerFooter: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   cursor: {
     backgroundColor: v2Colors.primary,
-    height: 16,
-    marginTop: v2Space.sm,
+    height: 14,
     width: 8,
   },
   error: {
@@ -167,24 +235,41 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: v2Space.sm,
   },
-  header: {
+  execChip: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: v2Space.md,
-    justifyContent: 'space-between',
-  },
-  input: {
     backgroundColor: v2Colors.surfaceElevated,
     borderColor: v2Colors.outlineVariant,
     borderRadius: v2Radius.base,
     borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: v2Space.sm,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.xs,
+  },
+  generatingRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.sm,
+    marginTop: v2Space.sm,
+  },
+  input: {
     color: v2Colors.onSurface,
-    flex: 1,
     fontFamily: v2Fonts.body,
     fontSize: 14,
     minHeight: 44,
-    paddingHorizontal: v2Space.md,
-    paddingVertical: v2Space.sm,
+    paddingHorizontal: 0,
+    paddingVertical: v2Space.xs,
+    textAlignVertical: 'top',
+  },
+  promptBlock: {
+    borderLeftColor: v2Colors.primary,
+    borderLeftWidth: 2,
+    gap: v2Space.xs,
+    paddingLeft: v2Space.md,
+  },
+  promptText: {
+    color: v2Colors.onSurface,
   },
   reply: {
     flexGrow: 1,

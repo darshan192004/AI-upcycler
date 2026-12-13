@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import V2Icon, { type V2IconName } from './Icon';
+import V2Icon, { iconEdge, type V2IconName } from './Icon';
 import { StatusDot, V2Text } from './surfaces';
 import { VerticalMeter } from './instruments';
 import { v2Colors, v2Radius, v2Space, withAlpha } from './tokens';
@@ -8,35 +8,33 @@ import { v2Colors, v2Radius, v2Space, withAlpha } from './tokens';
 /* --------------------------------------------------------------- brand */
 
 export function BrandMark({ size = 20 }: { size?: number }): ReactElement {
+  // Hexagon outline + stem/chevron inner glyph (reference logo geometry,
+  // drawn with edge bars to match the design's SVG path proportions).
+  const stroke = Math.max(1.3, size * 0.09);
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.38;
+  const verts = [90, 30, -30, -90, -150, 150].map((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    return [cx + Math.cos(rad) * r, cy - Math.sin(rad) * r] as const;
+  });
   return (
-    <View style={{ alignItems: 'center', height: size, justifyContent: 'center', width: size }}>
+    <View style={{ height: size, width: size }}>
+      {verts.map((point, i) => {
+        const next = verts[(i + 1) % verts.length]!;
+        return (
+          <View
+            key={`e-${i}`}
+            style={iconEdge(point[0], point[1], next[0], next[1], stroke, v2Colors.primary)}
+          />
+        );
+      })}
+      <View style={iconEdge(cx, size * 0.33, cx, size * 0.67, stroke, v2Colors.secondary)} />
       <View
-        style={{
-          borderColor: v2Colors.primary,
-          borderRadius: size * 0.14,
-          borderWidth: Math.max(1.4, size * 0.1),
-          height: size * 0.78,
-          transform: [{ rotate: '45deg' }],
-          width: size * 0.78,
-        }}
+        style={iconEdge(size * 0.33, size * 0.42, cx, size * 0.5, stroke, v2Colors.secondary)}
       />
       <View
-        style={{
-          backgroundColor: v2Colors.secondary,
-          borderRadius: size * 0.05,
-          height: size * 0.44,
-          position: 'absolute',
-          width: Math.max(1.2, size * 0.075),
-        }}
-      />
-      <View
-        style={{
-          backgroundColor: v2Colors.secondary,
-          borderRadius: size * 0.05,
-          height: Math.max(1.2, size * 0.075),
-          position: 'absolute',
-          width: size * 0.26,
-        }}
+        style={iconEdge(cx, size * 0.5, size * 0.67, size * 0.42, stroke, v2Colors.secondary)}
       />
     </View>
   );
@@ -50,6 +48,7 @@ export type DesktopRoute =
   | 'models'
   | 'topology'
   | 'api'
+  | 'logs'
   | 'settings';
 
 export interface DesktopShellProps {
@@ -76,9 +75,10 @@ interface RailItem {
 const RAIL_ITEMS: readonly RailItem[] = [
   { route: 'tensor', icon: 'monitoring', label: 'Tensor Control' },
   { route: 'workbench', icon: 'terminal', label: 'AI Workbench' },
-  { route: 'models', icon: 'deployed_code', label: 'GGUF Models' },
+  { route: 'models', icon: 'box', label: 'GGUF Models' },
   { route: 'topology', icon: 'hub', label: 'Cluster Topology', pulseDot: true },
   { route: 'api', icon: 'api', label: 'Loopback API' },
+  { route: 'logs', icon: 'receipt', label: 'Activity Logs' },
 ];
 
 /** 64px studio rail + 56px hardware top bar, shared by every desktop screen. */
@@ -178,7 +178,7 @@ export function DesktopShell({
               <StatusDot color={v2Colors.success} pulse size={7} />
               <V2Text variant="mono-sm">llama-server</V2Text>
               <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                {engineEndpoint}
+                {engineEndpoint.replace(/^https?:\/\//, '')}
               </V2Text>
             </View>
             <Pressable
@@ -196,7 +196,7 @@ export function DesktopShell({
               onPress={onOpenWorkbench}
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
             >
-              <V2Icon color={v2Colors.onPrimary} name="terminal" size={16} />
+              <V2Icon color={v2Colors.onPrimary} name="openWindow" size={16} />
               <V2Text variant="label-md" color={v2Colors.onPrimary}>
                 Open Workbench
               </V2Text>
@@ -224,7 +224,7 @@ export interface MobileShellProps {
 
 const DOCK_ITEMS: readonly { tab: MobileTab; icon: V2IconName; label: string }[] = [
   { tab: 'worker', icon: 'speed', label: 'Worker' },
-  { tab: 'models', icon: 'deployed_code', label: 'Models' },
+  { tab: 'models', icon: 'box', label: 'Models' },
   { tab: 'telemetry', icon: 'hub', label: 'Telemetry' },
   { tab: 'settings', icon: 'settings', label: 'Settings' },
 ];
@@ -237,14 +237,19 @@ export function MobileShell({
   headerStatus,
   children,
 }: MobileShellProps): ReactElement {
+  const headerTone = headerStatus.includes('READY')
+    ? v2Colors.success
+    : headerStatus.includes('OFF')
+      ? v2Colors.warning
+      : v2Colors.onSurfaceVariant;
   return (
     <View style={styles.mobileRoot}>
       <View style={styles.mobileHeader}>
         <View style={styles.mobileHeaderLeft}>
-          <StatusDot pulse size={10} />
+          <StatusDot color={headerTone} pulse={headerTone === v2Colors.success} size={10} />
           <V2Text variant="mono-md">{headerLabel}</V2Text>
         </View>
-        <V2Text variant="mono-sm" color={v2Colors.success}>
+        <V2Text variant="mono-sm" color={headerTone}>
           {headerStatus}
         </V2Text>
       </View>

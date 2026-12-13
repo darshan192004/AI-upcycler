@@ -626,6 +626,62 @@ lines above.
   after the App render test — the earlier "hang" was post-test idle, the
   suite itself runs in ~5-9s).
 
+## Stitch same-to-same parity round (2026-12-13)
+
+- [x] **Sidebar icons rebuilt to the design glyphs:** hexagon brand mark
+  (exact reference SVG geometry), trend-line monitoring chart, windowed
+  terminal, isometric cube for Models, pentagon hub with pulse dot,
+  four-diamond sparkle for API, receipt for Logs, folder/copy/search/
+  refresh glyphs; header Open Workbench uses the window/play glyph and the
+  endpoint pill drops the scheme prefix like the reference.
+  `react-native-svg` was evaluated and removed: its Windows project has no
+  usable Release|x64 output path under direct MSBuild (BaseOutputPath
+  error in both project and solution builds) — View-drawn glyphs on the
+  design's exact geometry are the shipping approach.
+- [x] **Tensor screen is live, not theatrical:** scope traces plot real
+  CPU%/memory% history from the 2s metrics poll; hero tok/s and prompt-eval
+  show the last chat's measured llama timings (`—` before any chat);
+  latency derives from measured tok/s; Engine Stream renders the real
+  event log (shell start, role changes, listener, joins, chat/image
+  completions); the 8x4 layer rack derives from the real active plan and
+  renders honestly muted/unassigned when there is none (no fabricated
+  Pixel/OnePlus owners). Cluster State card removed to match the reference
+  right rail.
+- [x] **Workbench restyled to the reference:** PROMPT block with timestamp,
+  assistant header with status pill, measured exec chip
+  (`200 OK · NNNms` roundtrip), generating cursor row, boxed composer with
+  footer + Run Prompt; inspector parameters are slider visuals with the
+  display-only caption retained. Verified end-to-end (real reply rendered,
+  COMPLETE state).
+- [x] **Models / Inference & API / Settings / Activity Logs** restyled to
+  the V1 references (same token system): search+refresh+import toolbar
+  (import-by-path is real via `registerModel`), dashed dropzone with real
+  counts, loaded-card highlight and status pills; API two-card layout with
+  a live llama health probe (measured ms), real launch-config fields,
+  base-URL copy and cURL/Python/JavaScript tabs (clipboard verified on
+  device via a new native Win32 clipboard method — WinRT DataPackage
+  content vanishes with its STA thread, and the clipboard npm package's
+  Windows project has no Release|x64 config); Settings reference cards
+  with editable directory field, checkbox toggle, static threshold
+  readout, session-only save semantics; new Activity Logs route with
+  filter chips, real event table, copy-diagnostics (filtered) and clear.
+- [x] **Mobile honesty fixes:** header dot/text tone follows actual
+  listener state (no always-green); Worker gauge driven by live thermal
+  (45C scale, HIGH at >=42C) as a 270-degree arc; assignment strip only
+  when a real plan assigns this device, single-row ASSIGNED/FREE RAM
+  footer, power icon; Telemetry thermal trace with live history and host
+  card `Desktop Host · host:port` + lan icon, no-coordinator labelled
+  honestly; real cluster device count; truthful runtime note; model
+  load/unload messages no longer claim dispatch without a command channel.
+- [x] Gates: typecheck PASS, lint PASS, root 313 tests, mobile Jest 88,
+  desktop Jest 1.
+- [ ] Remaining operator items: MSIX packaging (admin VS modify, as
+  before); mobile scanner preview tap-through and phone-typed chat/image
+  prompts need hands on the phone (MIUI blocks synthetic input); mobile
+  Models catalog registration path exists via the shared screen logic but
+  no file picker (path import on desktop; mobile import form still
+  pending if wanted).
+
 ## Remaining-items sweep (2026-12-12)
 
 - [x] **Desktop live telemetry:** Windows `LanJoin.getDeviceMetrics`

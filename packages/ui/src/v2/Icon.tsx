@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { v2Colors, v2Fonts } from './tokens';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { v2Colors } from './tokens';
 
 export type V2IconName =
   | 'monitoring'
@@ -16,7 +16,39 @@ export type V2IconName =
   | 'plus'
   | 'image'
   | 'chat'
+  | 'box'
+  | 'openWindow'
+  | 'receipt'
+  | 'folder'
+  | 'copy'
+  | 'search'
+  | 'refresh'
   | 'stop';
+
+/** Absolute-positioned bar between two points — the stroke primitive for glyphs. */
+export function iconEdge(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  thickness: number,
+  color: string,
+): ViewStyle {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  return {
+    position: 'absolute',
+    width: len,
+    height: thickness,
+    borderRadius: thickness / 2,
+    backgroundColor: color,
+    left: (x1 + x2) / 2 - len / 2,
+    top: (y1 + y2) / 2 - thickness / 2,
+    transform: [{ rotate: `${angle}deg` }],
+  };
+}
 
 export interface V2IconProps {
   name: V2IconName;
@@ -38,31 +70,65 @@ export default function V2Icon({
   const stroke = Math.max(1.4, Math.round(size * 0.085));
 
   switch (name) {
-    case 'monitoring':
+    case 'monitoring': {
+      // Ascending bars with a trend line over their tops (reference glyph).
+      const barXs = [0.08, 0.32, 0.56, 0.8];
+      const barHs = [0.34, 0.48, 0.62, 0.82];
+      const topPoints = barXs.map((x, i) => [x + 0.065, 0.92 - barHs[i]! * 0.72 - 0.06] as const);
       return (
-        <View style={[styles.row, { width: size, height: size, alignItems: 'flex-end', gap: size * 0.1 }]}>
-          {[0.45, 0.7, 1].map((height) => (
+        <View style={{ width: size, height: size }}>
+          {barXs.map((x, i) => (
             <View
-              key={height}
+              key={x}
               style={{
-                width: Math.max(2, size * 0.16),
-                height: size * 0.72 * height,
+                position: 'absolute',
+                left: size * x,
+                bottom: size * 0.06,
+                width: size * 0.13,
+                height: size * 0.72 * barHs[i]!,
                 borderRadius: 1,
                 backgroundColor: color,
               }}
             />
           ))}
+          {topPoints.slice(0, -1).map((point, i) => {
+            const next = topPoints[i + 1]!;
+            return (
+              <View
+                key={i}
+                style={iconEdge(
+                  point[0]! * size,
+                  point[1]! * size,
+                  next[0]! * size,
+                  next[1]! * size,
+                  stroke,
+                  color,
+                )}
+              />
+            );
+          })}
         </View>
       );
+    }
     case 'terminal':
+      // Terminal window: `>_` strokes inside a rounded-rect frame (reference glyph).
       return (
-        <View style={{ width: size, height: size }}>
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+          <View
+            style={{
+              width: size * 0.9,
+              height: size * 0.68,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.14,
+            }}
+          />
           <View
             style={{
               position: 'absolute',
-              left: size * 0.12,
-              top: size * 0.3,
-              width: size * 0.34,
+              left: size * 0.26,
+              top: size * 0.38,
+              width: size * 0.3,
               height: stroke,
               backgroundColor: color,
               transform: [{ rotate: '45deg' }],
@@ -71,9 +137,9 @@ export default function V2Icon({
           <View
             style={{
               position: 'absolute',
-              left: size * 0.12,
-              top: size * 0.62,
-              width: size * 0.34,
+              left: size * 0.26,
+              top: size * 0.58,
+              width: size * 0.3,
               height: stroke,
               backgroundColor: color,
               transform: [{ rotate: '-45deg' }],
@@ -82,9 +148,9 @@ export default function V2Icon({
           <View
             style={{
               position: 'absolute',
-              left: size * 0.56,
-              top: size * 0.8,
-              width: size * 0.34,
+              left: size * 0.54,
+              top: size * 0.66,
+              width: size * 0.28,
               height: stroke,
               backgroundColor: color,
             }}
@@ -117,61 +183,139 @@ export default function V2Icon({
           </View>
         </View>
       );
-    case 'hub':
+    case 'hub': {
+      // Five-node pentagon hub with spokes (reference glyph).
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = size * 0.36;
+      const nodes = Array.from({ length: 5 }, (_unused, i) => {
+        const angle = ((-90 + i * 72) * Math.PI) / 180;
+        return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r] as const;
+      });
       return (
-        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size, height: size }}>
+          {nodes.map(([x, y], i) => (
+            <View key={i} style={iconEdge(cx, cy, x, y, Math.max(1, stroke * 0.7), color)} />
+          ))}
+          {nodes.map(([x, y], i) => (
+            <View
+              key={`n-${i}`}
+              style={{
+                position: 'absolute',
+                left: x - size * 0.09,
+                top: y - size * 0.09,
+                width: size * 0.18,
+                height: size * 0.18,
+                borderRadius: size * 0.09,
+                borderWidth: stroke,
+                borderColor: color,
+                backgroundColor: color,
+              }}
+            />
+          ))}
           <View
             style={{
               position: 'absolute',
-              width: size * 0.58,
-              height: size * 0.58,
-              borderRadius: size * 0.29,
-              borderWidth: stroke,
-              borderColor: color,
-            }}
-          />
-          <View
-            style={{
+              left: cx - size * 0.1,
+              top: cy - size * 0.1,
               width: size * 0.2,
               height: size * 0.2,
               borderRadius: size * 0.1,
               backgroundColor: color,
             }}
           />
-          {[
-            { top: 0, left: size * 0.41 },
-            { top: size * 0.82, left: size * 0.41 },
-            { top: size * 0.41, left: 0 },
-            { top: size * 0.41, left: size * 0.82 },
-          ].map((position) => (
-            <View
-              key={`${position.top}-${position.left}`}
-              style={{
-                position: 'absolute',
-                top: position.top,
-                left: position.left,
-                width: size * 0.18,
-                height: size * 0.18,
-                borderRadius: size * 0.09,
-                backgroundColor: color,
-              }}
-            />
-          ))}
         </View>
       );
-    case 'api':
-      return (
-        <Text
+    }
+    case 'api': {
+      // Four-diamond sparkle with centre dot (reference Loopback API glyph).
+      const cx = size / 2;
+      const cy = size / 2;
+      const off = size * 0.3;
+      const diamond = (x: number, y: number, d: number, fill: boolean, key: string) => (
+        <View
+          key={key}
           style={{
-            fontFamily: v2Fonts.mono,
-            fontSize: size * 0.82,
-            lineHeight: size,
-            fontWeight: '600',
-            color,
+            position: 'absolute',
+            left: x - d / 2,
+            top: y - d / 2,
+            width: d,
+            height: d,
+            backgroundColor: fill ? color : 'transparent',
+            borderWidth: fill ? 0 : stroke * 0.8,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
           }}
-        >
-          {'{ }'}
-        </Text>
+        />
+      );
+      return (
+        <View style={{ width: size, height: size }}>
+          {diamond(cx, cy - off, size * 0.2, false, 'n')}
+          {diamond(cx, cy + off, size * 0.2, false, 's')}
+          {diamond(cx - off, cy, size * 0.2, false, 'w')}
+          {diamond(cx + off, cy, size * 0.2, false, 'e')}
+          {diamond(cx, cy, size * 0.16, true, 'c')}
+        </View>
+      );
+    }
+    case 'box': {
+      // Isometric cube: pointy-top hexagon + centre Y to alternating vertices.
+      const cx = size / 2;
+      const cy = size * 0.52;
+      const r = size * 0.42;
+      const verts = [90, 30, -30, -90, -150, 150].map((deg) => {
+        const rad = (deg * Math.PI) / 180;
+        return [cx + Math.cos(rad) * r, cy - Math.sin(rad) * r] as const;
+      });
+      return (
+        <View style={{ width: size, height: size }}>
+          {verts.map((point, i) => {
+            const next = verts[(i + 1) % verts.length]!;
+            return <View key={`e-${i}`} style={iconEdge(point[0], point[1], next[0], next[1], stroke, color)} />;
+          })}
+          {[0, 2, 4].map((vi) => {
+            const point = verts[vi]!;
+            return <View key={`i-${vi}`} style={iconEdge(cx, cy, point[0], point[1], stroke, color)} />;
+          })}
+        </View>
+      );
+    }
+    case 'openWindow':
+      // Window frame with a play chevron (header "Open Workbench" glyph).
+      return (
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+          <View
+            style={{
+              width: size * 0.94,
+              height: size * 0.72,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.12,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.34,
+              top: size * 0.34,
+              width: size * 0.34,
+              height: stroke,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.34,
+              top: size * 0.58,
+              width: size * 0.34,
+              height: stroke,
+              backgroundColor: color,
+              transform: [{ rotate: '-45deg' }],
+            }}
+          />
+        </View>
       );
     case 'settings':
       return (
@@ -417,6 +561,129 @@ export default function V2Icon({
               }}
             />
           ))}
+        </View>
+      );
+    case 'receipt':
+      return (
+        <View
+          style={{
+            width: size * 0.72,
+            height: size * 0.92,
+            borderWidth: stroke,
+            borderColor: color,
+            borderRadius: size * 0.08,
+            justifyContent: 'center',
+            gap: size * 0.14,
+            paddingHorizontal: size * 0.14,
+          }}
+        >
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ height: stroke, borderRadius: stroke, backgroundColor: color }} />
+          ))}
+        </View>
+      );
+    case 'folder':
+      return (
+        <View style={{ width: size * 0.98, height: size * 0.8, justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.04,
+              top: size * 0.08,
+              width: size * 0.4,
+              height: size * 0.66,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.1,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.98,
+              height: size * 0.66,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.1,
+              backgroundColor: v2Colors.surfaceCard,
+            }}
+          />
+        </View>
+      );
+    case 'copy':
+      return (
+        <View style={{ width: size, height: size }}>
+          <View
+            style={{
+              position: 'absolute',
+              right: size * 0.06,
+              top: size * 0.06,
+              width: size * 0.68,
+              height: size * 0.74,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.12,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.06,
+              bottom: size * 0.06,
+              width: size * 0.68,
+              height: size * 0.74,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: size * 0.12,
+              backgroundColor: v2Colors.surfaceCard,
+            }}
+          />
+        </View>
+      );
+    case 'search':
+      return (
+        <View style={{ width: size, height: size }}>
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.08,
+              top: size * 0.08,
+              width: size * 0.56,
+              height: size * 0.56,
+              borderRadius: size * 0.28,
+              borderWidth: stroke,
+              borderColor: color,
+            }}
+          />
+          <View
+            style={iconEdge(size * 0.58, size * 0.58, size * 0.92, size * 0.92, stroke * 1.15, color)}
+          />
+        </View>
+      );
+    case 'refresh':
+      return (
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+          <View
+            style={{
+              width: size * 0.72,
+              height: size * 0.72,
+              borderRadius: size * 0.36,
+              borderWidth: stroke,
+              borderColor: color,
+              borderTopColor: 'transparent',
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              right: size * 0.1,
+              top: size * 0.08,
+              width: size * 0.2,
+              height: stroke,
+              backgroundColor: color,
+              transform: [{ rotate: '38deg' }],
+            }}
+          />
         </View>
       );
     case 'stop':

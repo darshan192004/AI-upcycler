@@ -27,6 +27,7 @@ export {
 interface LanJoinNativeModule {
   getDeviceMetrics?: () => Promise<NativeMetricsMap>;
   randomHex?: (byteCount: number) => Promise<string>;
+  setClipboardText?: (text: string) => Promise<void>;
 }
 
 export function lanJoinNativeModule(): LanJoinNativeModule | null {

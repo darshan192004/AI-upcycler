@@ -19,6 +19,8 @@ export interface TraceSeries {
   color: string;
   width?: number;
   baseColor?: string;
+  /** Render each segment as dashes (topology mesh links). */
+  dashed?: boolean;
 }
 
 export interface TraceCanvasProps {
@@ -63,6 +65,51 @@ export function TraceCanvas({
   const scaleX = (x: number): number => (x / viewWidth) * width;
   const scaleY = (y: number): number => (y / viewHeight) * height;
 
+  const strokeViews = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    thickness: number,
+    color: string,
+    dashed: boolean,
+    keyPrefix: string,
+  ): ReactElement[] => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    const angle = Math.atan2(dy, dx);
+    const mk = (offset: number, w: number, key: string): ReactElement => (
+      <View
+        key={key}
+        style={{
+          position: 'absolute',
+          left: x1 + dx * ((offset + w / 2) / length) - w / 2,
+          top: y1 + dy * ((offset + w / 2) / length) - thickness / 2,
+          width: w,
+          height: thickness,
+          borderRadius: thickness / 2,
+          backgroundColor: color,
+          transform: [{ rotate: `${angle}rad` }],
+        }}
+      />
+    );
+    if (!dashed || length < 18) {
+      return [mk(0, length, `${keyPrefix}-0`)];
+    }
+    const period = 16;
+    const dash = 9;
+    const out: ReactElement[] = [];
+    let offset = 0;
+    let i = 0;
+    while (offset < length) {
+      out.push(mk(offset, Math.min(dash, length - offset), `${keyPrefix}-${i}`));
+      offset += period;
+      i += 1;
+    }
+    return out;
+  };
+
   const segmentsFor = (item: TraceSeries): ReactElement[] => {
     const segments: ReactElement[] = [];
     for (let index = 0; index < item.points.length - 1; index += 1) {
@@ -72,26 +119,18 @@ export function TraceCanvas({
       const y1 = scaleY(start[1]);
       const x2 = scaleX(end[0]);
       const y2 = scaleY(end[1]);
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const length = Math.sqrt(dx * dx + dy * dy);
-      const angle = Math.atan2(dy, dx);
       const thickness = item.width ?? 2;
       segments.push(
-        <View
-          key={`${index}-${item.color}`}
-          style={{
-            position: 'absolute',
-            left: (x1 + x2) / 2 - length / 2,
-            top: (y1 + y2) / 2 - thickness / 2,
-            width: length,
-            height: thickness,
-            borderRadius: thickness / 2,
-            backgroundColor: item.baseColor ?? item.color,
-            opacity: item.baseColor !== undefined ? 1 : 0,
-            transform: [{ rotate: `${angle}rad` }],
-          }}
-        />,
+        ...strokeViews(
+          x1,
+          y1,
+          x2,
+          y2,
+          thickness,
+          item.baseColor ?? item.color,
+          item.dashed === true,
+          `${index}-${item.color}`,
+        ),
       );
     }
     return segments;
@@ -106,25 +145,18 @@ export function TraceCanvas({
       const y1 = scaleY(start[1]);
       const x2 = scaleX(end[0]);
       const y2 = scaleY(end[1]);
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const length = Math.sqrt(dx * dx + dy * dy);
-      const angle = Math.atan2(dy, dx);
       const thickness = item.width ?? 2;
       segments.push(
-        <View
-          key={`overlay-${index}-${item.color}`}
-          style={{
-            position: 'absolute',
-            left: (x1 + x2) / 2 - length / 2,
-            top: (y1 + y2) / 2 - thickness / 2,
-            width: length,
-            height: thickness,
-            borderRadius: thickness / 2,
-            backgroundColor: item.color,
-            transform: [{ rotate: `${angle}rad` }],
-          }}
-        />,
+        ...strokeViews(
+          x1,
+          y1,
+          x2,
+          y2,
+          thickness,
+          item.color,
+          item.dashed === true,
+          `overlay-${index}-${item.color}`,
+        ),
       );
     }
     return segments;
@@ -242,7 +274,8 @@ export function Gauge({
       }}
     >
       {Array.from({ length: GAUGE_TICKS }, (_unused, index) => {
-        const angle = (index / GAUGE_TICKS) * Math.PI * 2;
+        // 270-degree arc from bottom-left, through the top, to bottom-right.
+        const angle = -Math.PI * 0.75 + (index / (GAUGE_TICKS - 1)) * Math.PI * 1.5;
         const on = index < lit;
         return (
           <View
@@ -358,90 +391,120 @@ export function LayerStrip({
 
 /* --------------------------------------------------- tensor rack (desk) */
 
-type LayerTone = 'primary' | 'secondary' | 'warning';
+type LayerTone = 'primary' | 'secondary' | 'warning' | 'muted';
 
 const TONE_TEXT: Record<LayerTone, string> = {
   primary: v2Colors.onPrimary,
   secondary: v2Colors.onSecondary,
   warning: v2Colors.onWarning,
+  muted: v2Colors.onSurfaceVariant,
 };
 
 const TONE_SWATCH: Record<LayerTone, string> = {
   primary: v2Colors.primary,
   secondary: v2Colors.secondary,
   warning: v2Colors.warning,
+  muted: v2Colors.surfaceElevated,
 };
-
-const LAYER_OWNER: Record<LayerTone, string> = {
-  primary: 'Host GPU',
-  secondary: 'Pixel 7 Pro',
-  warning: 'OnePlus 9 (41.8°C)',
-};
-
-function toneForLayer(index: number): LayerTone {
-  if (index < 16) return 'primary';
-  if (index < 26) return 'secondary';
-  return 'warning';
-}
 
 export interface TensorLayerRackProps {
   columns?: number;
-  initialInspector?: string;
+  /** Active placement plan from the catalog; null renders the unassigned grid. */
+  plan?: {
+    modelId: string;
+    totalLayers: number;
+    assignments: readonly { deviceId: string; startLayer: number; endLayer: number }[];
+  } | null;
+  masterDeviceId?: string;
 }
 
-/** 32 interactive layer cells with the design's hover inspector readout. */
+/** Interactive layer tiles (8-column grid) driven by the real active plan. */
 export function TensorLayerRack({
-  columns = 16,
-  initialInspector = 'L00–L15: Host Vulkan',
+  columns = 8,
+  plan = null,
+  masterDeviceId,
 }: TensorLayerRackProps): ReactElement {
   const reduced = useReducedMotion();
   const rise = useSweep(1, v2Motion.barRise);
-  const [inspector, setInspector] = useState<string>(initialInspector);
+  const [selectedLayer, setSelectedLayer] = useState<number | null>(null);
+  const totalLayers = plan?.totalLayers ?? 32;
+
+  const workerOrder = new Map<string, number>();
+  (plan?.assignments ?? [])
+    .filter((assignment) => assignment.deviceId !== masterDeviceId)
+    .forEach((assignment) => {
+      if (!workerOrder.has(assignment.deviceId)) {
+        workerOrder.set(assignment.deviceId, workerOrder.size);
+      }
+    });
+
+  const assignmentFor = (index: number) =>
+    plan?.assignments.find(
+      (assignment) => index >= assignment.startLayer && index <= assignment.endLayer,
+    ) ?? null;
+
+  const toneFor = (index: number): LayerTone => {
+    const assignment = assignmentFor(index);
+    if (!plan || !assignment) {
+      return 'muted';
+    }
+    if (assignment.deviceId === masterDeviceId) {
+      return 'primary';
+    }
+    return (workerOrder.get(assignment.deviceId) ?? 0) % 2 === 0 ? 'secondary' : 'warning';
+  };
+
+  const ownerFor = (index: number): string => {
+    if (!plan) {
+      return 'Unassigned — no active split';
+    }
+    const assignment = assignmentFor(index);
+    return assignment ? assignment.deviceId : 'Unassigned';
+  };
+
+  const inspectorText =
+    selectedLayer !== null
+      ? `L${String(selectedLayer).padStart(2, '0')} · ${ownerFor(selectedLayer)}`
+      : plan
+        ? `${plan.modelId} · ${plan.assignments.length} device(s)`
+        : 'No active split — load a model to plan layers';
 
   return (
     <View style={styles.rack}>
       <View style={styles.rackHeader}>
         <View style={{ flexShrink: 1, gap: v2Space.xs }}>
-          <V2Text variant="headline-md">32-Layer Tensor Placement</V2Text>
+          <V2Text variant="headline-md">
+            {totalLayers}-Layer Tensor Placement
+          </V2Text>
           <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
-            Live layer split across Desktop Host &amp; 2 paired Android RPC workers
+            {plan
+              ? `Live split of ${plan.modelId} across ${plan.assignments.length} device(s)`
+              : 'No active split — load a model and pair workers to plan layers'}
           </V2Text>
         </View>
         <View style={styles.inspector}>
           <V2Text variant="mono-sm" color={v2Colors.primary}>
-            {inspector}
+            {inspectorText}
           </V2Text>
         </View>
       </View>
 
-      <Animated.View
-        style={{
-          opacity: reduced ? 1 : rise,
-          transform: [
-            {
-              scaleY: reduced
-                ? 1
-                : rise.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }),
-            },
-          ],
-        }}
-      >
+      <Animated.View style={{ opacity: reduced ? 1 : rise }}>
         <View style={styles.rackGrid}>
-          {Array.from({ length: 32 }, (_unused, index) => {
-            const tone = toneForLayer(index);
+          {Array.from({ length: totalLayers }, (_unused, index) => {
+            const tone = toneFor(index);
             const cellLabel = `${String(index).padStart(2, '0')}`;
-            const cellName = `L${cellLabel} · ${LAYER_OWNER[tone]}`;
             return (
-              <View key={index} style={{ padding: 2, width: `${100 / columns}%` }}>
+              <View key={index} style={{ padding: 3, width: `${100 / columns}%` }}>
                 <Pressable
-                  accessibilityLabel={`Layer ${index}, ${LAYER_OWNER[tone]}`}
+                  accessibilityLabel={`Layer ${index}, ${ownerFor(index)}`}
                   accessibilityRole="button"
-                  onPress={(): void => setInspector(cellName)}
+                  onPress={(): void => setSelectedLayer(index)}
                   style={{
                     alignItems: 'center',
-                    backgroundColor: withAlpha(TONE_SWATCH[tone], 0.8),
+                    backgroundColor: TONE_SWATCH[tone],
                     borderRadius: v2Radius.sm,
-                    height: 32,
+                    height: 36,
                     justifyContent: 'center',
                   }}
                 >
@@ -454,23 +517,6 @@ export function TensorLayerRack({
           })}
         </View>
       </Animated.View>
-
-      <View style={styles.legend}>
-        <LegendItem color={v2Colors.primary} label="Host Vulkan (16)" />
-        <LegendItem color={v2Colors.secondary} label="Pixel 7 Pro · 36.4°C (10)" />
-        <LegendItem color={v2Colors.warning} label="OnePlus 9 · 41.8°C (6)" />
-      </View>
-    </View>
-  );
-}
-
-function LegendItem({ color, label }: { color: string; label: string }): ReactElement {
-  return (
-    <View style={styles.legendItem}>
-      <View style={{ backgroundColor: color, borderRadius: 2, height: 10, width: 10 }} />
-      <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-        {label}
-      </V2Text>
     </View>
   );
 }
@@ -494,6 +540,7 @@ export function PacketMesh({ height = 112 }: { height?: number }): ReactElement 
             color: v2Colors.secondary,
             width: 2.5,
             baseColor: v2Colors.outlineVariant,
+            dashed: true,
           },
           {
             points: [
@@ -505,6 +552,7 @@ export function PacketMesh({ height = 112 }: { height?: number }): ReactElement 
             color: v2Colors.warning,
             width: 2.5,
             baseColor: v2Colors.outlineVariant,
+            dashed: true,
           },
         ]}
         viewHeight={120}

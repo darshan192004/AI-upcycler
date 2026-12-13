@@ -44,15 +44,17 @@ export default function ModelsScreen({
           setMessage(result.message);
           return;
         }
-        setMessage(
-          `Split plan ready: ${result.plan.totalLayers} layers across ${result.plan.assignments.length} worker(s). Dispatching layer loads…`,
-        );
         if (onCommands !== undefined) {
+          setMessage(
+            `Dispatching layer loads to ${result.plan.assignments.length} worker(s)…`,
+          );
           await onCommands(result.commands);
         }
         onCatalogChange(result.state);
         setMessage(
-          `Loaded ${result.plan.totalLayers} layer(s) across ${result.plan.assignments.length} worker(s).`,
+          onCommands !== undefined
+            ? `Loaded ${result.plan.totalLayers} layer(s) across ${result.plan.assignments.length} worker(s).`
+            : `Split plan published locally: ${result.plan.totalLayers} layers across ${result.plan.assignments.length} worker(s) (no command channel in this build).`,
         );
       } catch {
         setMessage('Layer dispatch failed. The split plan was not published.');
@@ -74,7 +76,11 @@ export default function ModelsScreen({
     setBusy(true);
     void (async (): Promise<void> => {
       try {
-        setMessage(`Unloading layer state on ${result.commands.length} worker(s)…`);
+        setMessage(
+          onCommands !== undefined
+            ? `Unloading layer state on ${result.commands.length} worker(s)…`
+            : 'Clearing the local split plan…',
+        );
         if (onCommands !== undefined) {
           await onCommands(result.commands);
         }

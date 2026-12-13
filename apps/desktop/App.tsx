@@ -20,6 +20,7 @@ import {
   type LanListener,
 } from '@ai-upcycler/ui';
 import {
+  LOCAL_LLM_ENDPOINT,
   LOCAL_MASTER_DEVICE_ID,
   LOCAL_MASTER_ENDPOINT,
   LOCAL_REQUEST_ID,
@@ -27,10 +28,12 @@ import {
   createLocalImageGenerator,
   createLocalRuntimeController,
 } from './src/localAdapters';
+import type { LlmPerfStats } from './src/localAdapters';
 import ChatScreen from './src/screens/ChatScreen';
 import PairingScreen from './src/screens/PairingScreen';
 import {
   LoopbackApiPanel,
+  LogsPanel,
   ModelsImagesPanel,
   SettingsPanel,
   TensorControlPanel,
@@ -39,6 +42,7 @@ import {
 } from './src/v2/panels';
 import { createInMemorySecretStore } from './src/worker/credentialStorage';
 import { lanJoinNativeModule } from './src/deviceMetrics';
+import type { EventLogEntry, LogLevel } from './src/eventLog';
 import { createFallbackImageGenerator, createRemoteImageGenerator } from './src/imageTransport';
 
 // Pairing tokens need cryptographically secure randomness. Register the
@@ -79,6 +83,7 @@ const SCREEN_TITLES: Record<DesktopRoute, string> = {
   models: 'GGUF MODELS',
   topology: 'CLUSTER TOPOLOGY',
   api: 'LOOPBACK API',
+  logs: 'ACTIVITY LOGS',
   settings: 'SETTINGS',
 };
 
@@ -91,6 +96,14 @@ export default function App() {
     activePlan: null,
   }));
   const [lanState, setLanState] = useState<LanState>({ status: 'starting' });
+  const [events, setEvents] = useState<EventLogEntry[]>([]);
+  const [perf, setPerf] = useState<LlmPerfStats | null>(null);
+  const eventIdRef = useRef(1);
+  const logEvent = useCallback((source: string, level: LogLevel, detail: string): void => {
+    const id = eventIdRef.current;
+    eventIdRef.current += 1;
+    setEvents((previous) => [...previous.slice(-199), { id, at: Date.now(), source, level, detail }]);
+  }, []);
 
   const clusterRef = useRef<ClusterState>(cluster);
   const setClusterState = useCallback((next: ClusterState): void => {
@@ -107,13 +120,29 @@ export default function App() {
       ),
     [setClusterState],
   );
+  const loggedJoinHandler = useMemo(
+    () =>
+      async (body: unknown) => {
+        const response = await joinHandler(body);
+        const heartbeat = (body as { heartbeat?: { deviceId?: string } } | null)?.heartbeat;
+        if (response.status < 300) {
+          logEvent('rpc-cluster', 'INFO', `Worker joined · ${heartbeat?.deviceId ?? 'unknown device'}`);
+        } else {
+          const code = (response.body as { code?: string }).code ?? 'rejected';
+          logEvent('rpc-cluster', 'WARN', `Join rejected · HTTP ${response.status} (${code})`);
+        }
+        return response;
+      },
+    [joinHandler, logEvent],
+  );
 
   useEffect(() => {
     const native = lanJoinNativeModule();
     if (typeof native?.randomHex === 'function') {
       setNativeRandomHexProvider((byteCount) => native.randomHex!(byteCount));
     }
-  }, []);
+    logEvent('desktop-shell', 'INFO', `Desktop shell started · ${Platform.OS}`);
+  }, [logEvent]);
 
   useEffect(() => {
     if (role !== 'master') return;
@@ -122,7 +151,7 @@ export default function App() {
     setLanState({ status: 'starting' });
     void (async (): Promise<void> => {
       try {
-        const listener = await startLanListener(joinHandler);
+        const listener = await startLanListener(loggedJoinHandler);
         if (cancelled) {
           await listener.stop();
           return;
@@ -132,6 +161,11 @@ export default function App() {
           status: 'ready',
           endpoint: `http://${listener.status.address}:${listener.status.port}`,
         });
+        logEvent(
+          'lan-listener',
+          'INFO',
+          `LAN listener ready · http://${listener.status.address}:${listener.status.port}`,
+        );
       } catch (error) {
         if (cancelled) return;
         setLanState({
@@ -141,21 +175,31 @@ export default function App() {
               ? error.message
               : 'The LAN join listener is unavailable.',
         });
+        logEvent('lan-listener', 'WARN', 'LAN listener unavailable');
       }
     })();
     return () => {
       cancelled = true;
       void started?.stop();
     };
-  }, [joinHandler, role]);
+  }, [loggedJoinHandler, logEvent, role]);
 
   const runtime = useMemo(createLocalRuntimeController, []);
   const transport = useMemo(createFetchJoinTransport, []);
   const secureStore = useMemo(createInMemorySecretStore, []);
-  const generateImage = useMemo(
+  const baseGenerateImage = useMemo(
     () =>
       createFallbackImageGenerator(createRemoteImageGenerator(), createLocalImageGenerator()),
     [],
+  );
+  const generateImage = useCallback(
+    async (request: Parameters<typeof baseGenerateImage>[0]): Promise<unknown> => {
+      const result = await baseGenerateImage(request);
+      const model = (result as { model?: string } | null)?.model ?? 'unknown';
+      logEvent('image-server', 'INFO', `Image generated · ${model}`);
+      return result;
+    },
+    [baseGenerateImage, logEvent],
   );
   const workerDevice = useMemo(
     () => ({
@@ -167,13 +211,28 @@ export default function App() {
     [],
   );
   const chunksFor = useCallback(
-    (prompt: string) => createLlmChatChunks(prompt, LOCAL_REQUEST_ID),
-    [],
+    (prompt: string) => {
+      const started = Date.now();
+      let count = 0;
+      const inner = createLlmChatChunks(prompt, LOCAL_REQUEST_ID, undefined, (stats) =>
+        setPerf(stats),
+      );
+      return (async function* (): AsyncGenerator<unknown> {
+        for await (const chunk of inner) {
+          count += 1;
+          yield chunk;
+        }
+        logEvent('llama-server', 'INFO', `Chat completion · ${Date.now() - started}ms · ${count} chunks`);
+      })();
+    },
+    [logEvent],
   );
 
   const advanceRole = useCallback(() => {
-    setRole((current) => ROLES[(ROLES.indexOf(current) + 1) % ROLES.length] ?? 'off');
-  }, []);
+    const next = ROLES[(ROLES.indexOf(role) + 1) % ROLES.length] ?? 'off';
+    logEvent('desktop-shell', 'INFO', `Role changed to ${next.toUpperCase()}`);
+    setRole(next);
+  }, [logEvent, role]);
 
   const roleLabel = ROLE_LABELS[role];
   const coordinatorEndpoint = lanState.status === 'ready' ? lanState.endpoint : LOCAL_MASTER_ENDPOINT;
@@ -185,7 +244,10 @@ export default function App() {
           <TensorControlPanel
             catalog={catalog}
             cluster={cluster}
+            events={events}
+            masterDeviceId={LOCAL_MASTER_DEVICE_ID}
             oauthConnected={false}
+            perf={perf}
             roleLabel={roleLabel}
           />
         );
@@ -208,6 +270,14 @@ export default function App() {
             hasKey={false}
             masterDeviceId={LOCAL_MASTER_DEVICE_ID}
             onCatalogChange={setCatalog}
+            onCommands={(commands): Promise<void> => {
+              logEvent(
+                'rpc-cluster',
+                'INFO',
+                `Layer commands planned · ${commands.length} command(s)`,
+              );
+              return Promise.resolve();
+            }}
             testMode
           />
         );
@@ -221,14 +291,9 @@ export default function App() {
           />
         );
       case 'api':
-        return (
-          <LoopbackApiPanel endpoint={coordinatorEndpoint} roleLabel={roleLabel}>
-            <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
-              Demo shell — these routes are served by the local runtime adapter when the engine
-              process is running.
-            </V2Text>
-          </LoopbackApiPanel>
-        );
+        return <LoopbackApiPanel endpoint={LOCAL_LLM_ENDPOINT} roleLabel={roleLabel} />;
+      case 'logs':
+        return <LogsPanel events={events} onClear={(): void => setEvents([])} />;
       case 'settings':
         return (
           <SettingsPanel

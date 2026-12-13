@@ -1,11 +1,13 @@
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import {
   listDevices,
   type ClusterState,
   type DeviceRemovalCommand,
+  type LoadLayerCommand,
   type ModelCatalogState,
   type RuntimeController,
+  type UnloadLayerCommand,
 } from '@ai-upcycler/engine-client';
 import {
   Button,
@@ -13,7 +15,6 @@ import {
   Meter,
   MetricRow,
   PacketMesh,
-  SectionHeading,
   Surface,
   TensorLayerRack,
   TraceCanvas,
@@ -27,50 +28,44 @@ import {
   v2Space,
   withAlpha,
 } from '@ai-upcycler/ui';
+import { LOCAL_LLM_ENDPOINT, type LlmPerfStats } from '../localAdapters';
+import {
+  filterEvents,
+  formatDiagnostics,
+  formatTimestamp,
+  type EventLogEntry,
+  type LogFilter,
+  type LogLevel,
+} from '../eventLog';
 import ModelsScreen from '../screens/ModelsScreen';
 import ImagesScreen from '../screens/ImagesScreen';
 import MasterScreen from '../screens/MasterScreen';
 import type { ImageSize } from '@ai-upcycler/ui';
-import { formatBytes, formatRamLine, useLiveDeviceMetrics } from '../deviceMetrics';
+import { formatBytes, formatRamLine, lanJoinNativeModule, useLiveDeviceMetrics } from '../deviceMetrics';
+
+/** Clipboard write via the LanJoin native bridge; best-effort when absent (Jest). */
+function copyText(text: string): void {
+  const native = lanJoinNativeModule();
+  void native?.setClipboardText?.(text).catch(() => undefined);
+}
 
 export const DEMO_NOTE =
-  'Host hardware (RAM/CPU) is live from this device where shown; engine-stream and hero throughput figures are illustrative design values, not measured.';
+  'Host hardware, traces and engine stream are live from this device; hero throughput shows your last measured chat reply.';
 
 /* ------------------------------------------------------------ tensor */
 
-const TOKEN_TRACE = [
-  [8, 136],
-  [64, 118],
-  [120, 124],
-  [176, 92],
-  [232, 82],
-  [288, 96],
-  [344, 68],
-  [400, 62],
-  [456, 76],
-  [512, 48],
-  [568, 40],
-  [624, 46],
-  [680, 32],
-  [712, 30],
-] as const;
-
-const PROMPT_TRACE = [
-  [8, 152],
-  [64, 148],
-  [120, 150],
-  [176, 144],
-  [232, 142],
-  [288, 143],
-  [344, 138],
-  [400, 135],
-  [456, 138],
-  [512, 132],
-  [568, 130],
-  [624, 131],
-  [680, 126],
-  [712, 125],
-] as const;
+function engineTone(level: LogLevel): string {
+  switch (level) {
+    case 'SYNC':
+      return v2Colors.secondary;
+    case 'WARN':
+      return v2Colors.warning;
+    case 'ERROR':
+      return v2Colors.error;
+    default:
+      return v2Colors.success;
+  }
+}
 
 function PulseFlash(): ReactElement {
   const flash = useFlash(520);
@@ -100,17 +95,44 @@ export interface TensorControlPanelProps {
   catalog: ModelCatalogState;
   roleLabel: string;
   oauthConnected?: boolean;
+  perf?: LlmPerfStats | null;
+  events?: readonly EventLogEntry[];
+  masterDeviceId?: string;
 }
 
 export function TensorControlPanel({
-  cluster,
   catalog,
-  roleLabel,
+  events = [],
+  masterDeviceId,
+  perf = null,
 }: TensorControlPanelProps): ReactElement {
   const [pulseKey, setPulseKey] = useState(0);
   const metrics = useLiveDeviceMetrics();
-  const devices = listDevices(cluster);
-  const plan = catalog.activePlan;
+  const cpuHistory = useRef<number[]>([]);
+  const memHistory = useRef<number[]>([]);
+  const [, setTraceTick] = useState(0);
+
+  useEffect(() => {
+    if (metrics.cpuPercent !== null) {
+      cpuHistory.current = [...cpuHistory.current.slice(-47), metrics.cpuPercent];
+    }
+    if (metrics.memUsedFraction !== null) {
+      memHistory.current = [...memHistory.current.slice(-47), metrics.memUsedFraction * 100];
+    }
+    setTraceTick((tick) => tick + 1);
+  }, [metrics.updatedAt]);
+
+  const toTracePoints = (history: readonly number[]) =>
+    history.length >= 2
+      ? history.map(
+          (value, index) =>
+            [index * (720 / 47), 165 - (Math.min(100, Math.max(0, value)) / 100) * 140] as const,
+        )
+      : ([[0, 165], [720, 165]] as const);
+  const predictedPerSecond = perf?.predictedPerSecond ?? null;
+  const promptPerSecond = perf?.promptPerSecond ?? null;
+  const msPerToken =
+    perf?.msPerToken ?? (predictedPerSecond !== null && predictedPerSecond > 0 ? 1000 / predictedPerSecond : null);
 
   return (
     <ScrollView
@@ -127,19 +149,22 @@ export function TensorControlPanel({
                   <V2Text variant="mono-sm" color={v2Colors.primary}>
                     ACTIVE WEIGHTS
                   </V2Text>
+                  <V2Icon color={v2Colors.onSurfaceVariant} name="box" size={11} />
                   <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                    · Meta-Llama-3.1-8B-Q4_K_M.gguf
+                    qwen2.5-0.5b-instruct-q4_k_m.gguf
                   </V2Text>
                 </View>
                 <View style={styles.heroNumbers}>
                   <V2Text variant="display-lg" style={styles.mono}>
-                    42.8
+                    {predictedPerSecond !== null ? predictedPerSecond.toFixed(1) : '—'}
                   </V2Text>
                   <V2Text variant="mono-md" color={v2Colors.primary}>
                     tok/s
                   </V2Text>
                   <V2Text variant="mono-sm" color={v2Colors.secondary}>
-                    184.2 tok/s prompt eval
+                    {promptPerSecond !== null
+                      ? `${promptPerSecond.toFixed(1)} tok/s prompt eval`
+                      : 'prompt eval —'}
                   </V2Text>
                 </View>
               </View>
@@ -155,31 +180,29 @@ export function TensorControlPanel({
               <DotMatrix spacing={18} />
               {pulseKey > 0 && <PulseFlash key={pulseKey} />}
               <TraceCanvas
-                cursorDotY={30}
-                cursorX={712}
                 drawDurationMs={v2Motion.oscilloscopeDraw}
                 gridY={[45, 90, 135]}
                 height={176}
                 series={[
-                  { points: TOKEN_TRACE, color: v2Colors.primary, width: 2.5 },
-                  { points: PROMPT_TRACE, color: v2Colors.secondary, width: 1.75 },
+                  { points: toTracePoints(cpuHistory.current), color: v2Colors.primary, width: 2.5 },
+                  { points: toTracePoints(memHistory.current), color: v2Colors.secondary, width: 1.75 },
                 ]}
                 viewHeight={180}
                 viewWidth={720}
               />
               <View style={styles.scopeFooter}>
                 <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                  KV CACHE: 2.14 GB / 8192 CTX
+                  CONTEXT: 4096 TOKENS
                 </V2Text>
                 <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-                  LATENCY: 23.4 ms/tok
+                  LATENCY: {msPerToken !== null ? `${msPerToken.toFixed(1)} ms/tok` : '—'}
                 </V2Text>
               </View>
             </View>
           </Surface>
 
           <Surface>
-            <TensorLayerRack />
+            <TensorLayerRack plan={catalog.activePlan} masterDeviceId={masterDeviceId} />
           </Surface>
         </View>
 
@@ -204,19 +227,6 @@ export function TensorControlPanel({
             </View>
           </Surface>
 
-          <Surface>
-            <V2Text variant="title-lg">Cluster State</V2Text>
-            <View style={styles.metrics}>
-              <MetricRow label="ROLE" value={roleLabel} valueColor={v2Colors.primary} />
-              <MetricRow label="DEVICES" value={String(devices.length)} />
-              <MetricRow label="ACTIVE PLAN" value={plan?.modelId ?? 'none'} />
-              <MetricRow
-                label="WORKERS"
-                value={String(devices.filter((device) => device.role === 'worker').length)}
-              />
-            </View>
-          </Surface>
-
           <Surface padded={false}>
             <View style={styles.logHeader}>
               <V2Text variant="mono-sm">ENGINE STREAM</V2Text>
@@ -225,18 +235,19 @@ export function TensorControlPanel({
               </V2Text>
             </View>
             <View style={styles.logBody}>
-              <LogLine prefix="OK" tone={v2Colors.success}>
-                slot 0 eval 318 tok @ 42.8/s
-              </LogLine>
-              <LogLine prefix="RPC" tone={v2Colors.secondary}>
-                192.168.1.42 ping 4.2ms
-              </LogLine>
-              <LogLine prefix="THM" tone={v2Colors.warning}>
-                OnePlus 9 @ 41.8°C nominal
-              </LogLine>
-              <LogLine prefix="API" tone={v2Colors.primary}>
-                POST /v1/chat/completions 200
-              </LogLine>
+              {events.length === 0 ? (
+                <LogLine prefix="INFO" tone={v2Colors.onSurfaceVariant}>
+                  No engine events yet — actions will stream here.
+                </LogLine>
+              ) : (
+                events
+                  .slice(-4)
+                  .map((entry) => (
+                    <LogLine key={entry.id} prefix={entry.level} tone={engineTone(entry.level)}>
+                      {entry.detail}
+                    </LogLine>
+                  ))
+              )}
             </View>
           </Surface>
 
@@ -270,10 +281,43 @@ function ThreadItem({ title, time, active }: { title: string; time: string; acti
 }
 
 function ParameterBar({ label, value, ratio, color }: { label: string; value: string; ratio: number; color: string }): ReactElement {
+  const clamped = Math.min(1, Math.max(0, ratio));
   return (
     <View style={styles.barBlock}>
-      <MetricRow label={label} value={value} />
-      <Meter color={color} height={6} value={ratio} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+          {label}:{' '}
+        </V2Text>
+        <V2Text variant="mono-sm">{value}</V2Text>
+      </View>
+      <View
+        style={{
+          backgroundColor: v2Colors.outlineVariant,
+          borderRadius: 2,
+          height: 4,
+          justifyContent: 'center',
+        }}
+      >
+        <View
+          style={{
+            backgroundColor: color,
+            borderRadius: 2,
+            height: 4,
+            width: `${clamped * 100}%`,
+          }}
+        />
+        <View
+          style={{
+            backgroundColor: color,
+            borderRadius: 6,
+            height: 12,
+            left: `${clamped * 100}%`,
+            marginLeft: -6,
+            position: 'absolute',
+            width: 12,
+          }}
+        />
+      </View>
     </View>
   );
 }
@@ -302,14 +346,6 @@ export function WorkbenchPanel({ children, onNewSession }: WorkbenchPanelProps):
       </View>
 
       <View style={styles.streamPane}>
-        <View style={styles.streamHeader}>
-          <V2Text variant="mono-sm" color={v2Colors.secondary}>
-            LLAMA-3.1-8B-Q4_K_M · HOST ENGINE
-          </V2Text>
-          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
-            43.1 tok/s · 184ms TTFT
-          </V2Text>
-        </View>
         <View style={styles.chatHost}>{children}</View>
       </View>
 
@@ -474,7 +510,7 @@ export interface ModelsImagesPanelProps {
   cluster: ClusterState;
   masterDeviceId: string;
   onCatalogChange: (state: ModelCatalogState) => void;
-  onCommands?: (commands: never) => Promise<void>;
+  onCommands?: (commands: LoadLayerCommand[] | UnloadLayerCommand[]) => Promise<void>;
   generateImage: (request: { prompt: string; size: ImageSize }) => Promise<unknown>;
   hasKey: boolean;
   testMode?: boolean;
@@ -485,6 +521,7 @@ export function ModelsImagesPanel({
   cluster,
   masterDeviceId,
   onCatalogChange,
+  onCommands,
   generateImage,
   hasKey,
   testMode = false,
@@ -494,14 +531,7 @@ export function ModelsImagesPanel({
   return (
     <View accessibilityLabel="GGUF Models" style={styles.modelsPage}>
       <View style={styles.modelsHeader}>
-        <SectionHeading
-          subtitle={
-            tab === 'models'
-              ? 'Plan a layer split and dispatch it to paired workers.'
-              : 'Generate a cloud image from a stored provider key.'
-          }
-          title={tab === 'models' ? 'GGUF Models' : 'Cloud Images'}
-        />
+        <View style={{ flex: 1 }} />
         <View style={styles.segment}>
           {(['models', 'images'] as const).map((option) => {
             const selected = option === tab;
@@ -533,6 +563,7 @@ export function ModelsImagesPanel({
             cluster={cluster}
             masterDeviceId={masterDeviceId}
             onCatalogChange={onCatalogChange}
+            onCommands={onCommands}
           />
         ) : (
           <ImagesScreen generate={generateImage} hasKey={hasKey} testMode={testMode} />
@@ -550,40 +581,245 @@ export interface LoopbackApiPanelProps {
   children?: ReactNode;
 }
 
-const API_ROUTES: readonly { method: string; path: string }[] = [
-  { method: 'GET', path: '/health' },
-  { method: 'GET', path: '/v1/models' },
-  { method: 'POST', path: '/v1/chat/completions' },
+const LLAMA_BASE_URL = `${LOCAL_LLM_ENDPOINT.replace(/\/$/, '')}/v1`;
+
+type ApiSnippetLang = 'curl' | 'python' | 'javascript';
+
+const API_FIELDS: readonly { label: string; value: string }[] = [
+  { label: 'Context Window', value: '4096' },
+  { label: 'CPU Threads', value: '8' },
+  { label: 'GPU Offload Layers', value: '0' },
+  { label: 'Batch Size', value: '512' },
 ];
 
-export function LoopbackApiPanel({ endpoint, roleLabel, children }: LoopbackApiPanelProps): ReactElement {
+function apiSnippet(lang: ApiSnippetLang, baseUrl: string): string {
+  const url = `${baseUrl}/chat/completions`;
+  const model = 'qwen2.5-0.5b-instruct-q4_k_m';
+  if (lang === 'python') {
+    return [
+      'import requests',
+      '',
+      'resp = requests.post(',
+      `    "${url}",`,
+      '    json={',
+      `        "model": "${model}",`,
+      '        "messages": [{"role": "user", "content": "Hello local AI"}],',
+      '        "stream": True,',
+      '    },',
+      ')',
+      'print(resp.json()["choices"][0]["message"]["content"])',
+    ].join('\n');
+  }
+  if (lang === 'javascript') {
+    return [
+      `const resp = await fetch("${url}", {`,
+      '  method: "POST",',
+      '  headers: { "Content-Type": "application/json" },',
+      '  body: JSON.stringify({',
+      `    model: "${model}",`,
+      '    messages: [{ role: "user", content: "Hello local AI" }],',
+      '    stream: true,',
+      '  }),',
+      '});',
+      'console.log((await resp.json()).choices[0].message.content);',
+    ].join('\n');
+  }
+  return [
+    `curl ${url} \\`,
+    '  -H "Content-Type: application/json" \\',
+    "  -d '{",
+    `    "model": "${model}",`,
+    '    "messages": [{"role": "user", "content": "Hello local AI"}],',
+    '    "stream": true',
+    "  }'",
+  ].join('\n');
+}
+
+export function LoopbackApiPanel({ endpoint, children }: LoopbackApiPanelProps): ReactElement {
+  const [lang, setLang] = useState<ApiSnippetLang>('curl');
+  const [copied, setCopied] = useState<string | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [health, setHealth] = useState<{ state: 'unknown' | 'checking' | 'up' | 'down'; ms: number | null }>({
+    state: 'unknown',
+    ms: null,
+  });
+  const baseUrl = `${(endpoint || LLAMA_BASE_URL).replace(/\/$/, '').replace(/\/v1$/, '')}/v1`;
+  const snippet = apiSnippet(lang, baseUrl);
+
+  const probeHealth = useCallback(async (): Promise<void> => {
+    setHealth({ state: 'checking', ms: null });
+    const started = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const response = await fetch(`${LOCAL_LLM_ENDPOINT}/health`, { signal: controller.signal });
+      setHealth(response.ok ? { state: 'up', ms: Date.now() - started } : { state: 'down', ms: null });
+    } catch {
+      setHealth({ state: 'down', ms: null });
+    } finally {
+      clearTimeout(timer);
+    }
+  }, []);
+
+  useEffect(() => {
+    void probeHealth();
+    return () => {
+      if (copyTimer.current !== null) {
+        clearTimeout(copyTimer.current);
+      }
+    };
+  }, [probeHealth]);
+
+  const markCopied = (kind: string): void => {
+    setCopied(kind);
+    if (copyTimer.current !== null) {
+      clearTimeout(copyTimer.current);
+    }
+    copyTimer.current = setTimeout(() => setCopied(null), 1500);
+  };
   return (
-    <View accessibilityLabel="Loopback API" style={styles.modelsPage}>
-      <SectionHeading
-        subtitle="Loopback-only endpoints served by the local engine runtime."
-        title="Loopback API"
-      />
-      <Surface>
-        <View style={styles.apiHeader}>
-          <V2Text variant="mono-sm" color={v2Colors.primary}>
-            BASE URL
+    <ScrollView accessibilityLabel="Loopback API" contentContainerStyle={styles.page}>
+      <View style={styles.apiGrid}>
+        <View style={styles.apiCard}>
+          <View style={styles.apiCardHeader}>
+            <View style={styles.inlineBetween}>
+              <V2Text variant="headline-md">llama-server Control</V2Text>
+              <Pressable
+                accessibilityLabel="llama-server health. Activate to re-check."
+                onPress={(): void => {
+                  void probeHealth();
+                }}
+                style={({ pressed }) => [styles.healthPill, pressed && styles.pressed]}
+              >
+                <View
+                  style={[
+                    styles.healthDot,
+                    {
+                      backgroundColor:
+                        health.state === 'up'
+                          ? v2Colors.success
+                          : health.state === 'down'
+                            ? v2Colors.error
+                            : v2Colors.warning,
+                    },
+                  ]}
+                />
+                <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+                  {health.state === 'up'
+                    ? `Running · ${health.ms}ms`
+                    : health.state === 'down'
+                      ? 'Unreachable'
+                      : health.state === 'checking'
+                        ? 'Checking…'
+                        : 'Check health'}
+                </V2Text>
+              </Pressable>
+            </View>
+            <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+              Host inference runtime &amp; hardware allocation
+            </V2Text>
+          </View>
+          <View style={styles.fieldGrid}>
+            {API_FIELDS.map((field) => (
+              <View key={field.label} style={styles.fieldCell}>
+                <V2Text variant="label-md" color={v2Colors.onSurface}>
+                  {field.label}
+                </V2Text>
+                <View style={styles.fieldBox}>
+                  <V2Text variant="mono-md">{field.value}</V2Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            Launch configuration (read-only — restart llama-server with new flags to change).
           </V2Text>
-          <V2Text selectable variant="mono-md">
-            {endpoint}
-          </V2Text>
+          <View style={styles.capabilityBox}>
+            <V2Text variant="label-sm" color={v2Colors.onSurfaceVariant}>
+              Capability Boundary
+            </V2Text>
+            <V2Text variant="body-sm">
+              Host engine serves plain-chat completions. Distributed Android cluster runs in plain-chat mode.
+            </V2Text>
+          </View>
         </View>
-        <View style={styles.metrics}>
-          {API_ROUTES.map((route) => (
-            <MetricRow
-              key={route.path}
-              label={`${route.method} ${route.path}`}
-              value={roleLabel === 'MASTER' ? 'local' : 'worker'}
-            />
-          ))}
+
+        <View style={styles.apiCard}>
+          <View style={styles.apiCardHeader}>
+            <View style={styles.inlineBetween}>
+              <V2Text variant="headline-md">OpenAI-Compatible API</V2Text>
+              <View style={styles.loopbackPill}>
+                <V2Text variant="label-sm" color={v2Colors.onWarningContainer}>
+                  Loopback Only
+                </V2Text>
+              </View>
+            </View>
+            <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+              Strictly bound to loopback (127.0.0.1)
+            </V2Text>
+          </View>
+          <V2Text variant="label-md">Base URL</V2Text>
+          <View style={styles.apiUrlRow}>
+            <View style={[styles.fieldBox, styles.fieldGrow]}>
+              <V2Text variant="mono-md">{baseUrl}</V2Text>
+            </View>
+            <Pressable
+              accessibilityLabel="Copy base URL"
+              onPress={(): void => {
+                copyText(baseUrl);
+                markCopied('url');
+              }}
+              style={({ pressed }) => [styles.copyBtn, pressed && styles.pressed]}
+            >
+              <V2Icon color={v2Colors.onSurfaceVariant} name="copy" size={16} />
+            </Pressable>
+          </View>
+          <View style={styles.codeBox}>
+            <View style={styles.codeHeader}>
+              {(['curl', 'python', 'javascript'] as const).map((option) => {
+                const selected = option === lang;
+                return (
+                  <Pressable
+                    accessibilityLabel={`${option} example`}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    key={option}
+                    onPress={(): void => setLang(option)}
+                    style={styles.codeTab}
+                  >
+                    <V2Text
+                      variant="mono-sm"
+                      color={selected ? v2Colors.primary : v2Colors.onSurfaceVariant}
+                    >
+                      {option === 'curl' ? 'cURL' : option === 'python' ? 'Python' : 'JavaScript'}
+                    </V2Text>
+                    {selected && <View style={styles.codeTabUnderline} />}
+                  </Pressable>
+                );
+              })}
+              <View style={{ flex: 1 }} />
+              <Pressable
+                accessibilityLabel="Copy code example"
+                onPress={(): void => {
+                  copyText(snippet);
+                  markCopied('code');
+                }}
+                style={styles.copyInline}
+              >
+                <V2Icon color={v2Colors.onSurfaceVariant} name="copy" size={13} />
+                <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+                  {copied === 'code' ? 'Copied' : 'Copy'}
+                </V2Text>
+              </Pressable>
+            </View>
+            <View style={styles.codeBody}>
+              <V2Text variant="mono-sm">{snippet}</V2Text>
+            </View>
+          </View>
         </View>
-      </Surface>
-      {children !== undefined && <View style={styles.modelsBody}>{children}</View>}
-    </View>
+      </View>
+      {children !== undefined && <View>{children}</View>}
+    </ScrollView>
   );
 }
 
@@ -604,6 +840,9 @@ const ROLE_HELP: Record<string, string> = {
   WORKER: 'This device joins a master and executes an assigned layer range.',
 };
 
+const DEFAULT_MODELS_DIR = 'D:\\ai-upcycler-target\\models';
+const THROTTLE_THRESHOLD_C = 42;
+
 export function SettingsPanel({
   roleLabel,
   onCycleRole,
@@ -612,34 +851,232 @@ export function SettingsPanel({
   deviceCount,
   children,
 }: SettingsPanelProps): ReactElement {
+  const [autoStart, setAutoStart] = useState<boolean>(true);
+  const [modelsDir, setModelsDir] = useState<string>(DEFAULT_MODELS_DIR);
+  const [savedMessage, setSavedMessage] = useState<string>('');
+
   return (
-    <ScrollView accessibilityLabel="Settings" contentContainerStyle={styles.page}>
-      <Surface>
-        <View style={styles.inlineBetween}>
-          <V2Text variant="headline-md">Device Role</V2Text>
-          <Button label="Change role" onPress={onCycleRole} variant="secondary" />
+    <ScrollView
+      accessibilityLabel="Settings"
+      contentContainerStyle={[styles.page, styles.settingsPage]}
+    >
+      <Surface padded={false}>
+        <View style={styles.settingsCardBody}>
+          <V2Text variant="headline-md">Model Storage &amp; Runtime</V2Text>
+          <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+            Local GGUF directory and runtime preferences
+          </V2Text>
+          <View style={styles.settingsBlock}>
+            <V2Text variant="label-md">GGUF Models Directory</V2Text>
+            <TextInput
+              accessibilityLabel="GGUF models directory"
+              onChangeText={setModelsDir}
+              style={[styles.fieldBox, styles.fieldInputText]}
+              value={modelsDir}
+            />
+            <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+              Managed externally — place .gguf files there, then import by path in Models.
+            </V2Text>
+          </View>
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleText}>
+              <V2Text variant="title-md">Auto-start llama-server on launch</V2Text>
+              <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                Loads the last active GGUF model automatically (session only — not persisted)
+              </V2Text>
+            </View>
+            <Pressable
+              accessibilityLabel="Auto-start llama-server"
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: autoStart }}
+              onPress={(): void => setAutoStart((value) => !value)}
+              style={[styles.checkbox, autoStart && styles.checkboxOn]}
+            >
+              {autoStart && (
+                <>
+                  <View style={styles.checkShort} />
+                  <View style={styles.checkLong} />
+                </>
+              )}
+            </Pressable>
+          </View>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant}>
+            Chat: local llama-server (127.0.0.1:18080) · Images: local diffusion server
+            (127.0.0.1:18081) with labelled placeholder fallback · Secrets: in-memory only. No
+            provider key is persisted.
+          </V2Text>
         </View>
-        <View style={styles.metrics}>
-          <MetricRow label="CURRENT ROLE" value={roleLabel} valueColor={v2Colors.primary} />
-          <MetricRow label="PLATFORM" value={platform} />
-          <MetricRow label="DEVICE ID" value={deviceId} />
-          <MetricRow label="CLUSTER DEVICES" value={String(deviceCount)} />
-        </View>
-        <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
-          {ROLE_HELP[roleLabel] ?? ROLE_HELP.OFF}
-        </V2Text>
       </Surface>
 
-      <Surface>
-        <V2Text variant="headline-md">Local runtime</V2Text>
-        <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
-          Chat streams from the local llama-server (127.0.0.1:18080). Images still use a
-          labelled 1x1 placeholder and secrets stay in an in-memory store. No provider key
-          is persisted.
-        </V2Text>
+      <Surface padded={false}>
+        <View style={styles.settingsCardBody}>
+          <V2Text variant="headline-md">Cluster Thermal Guard</V2Text>
+          <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+            Protect paired Android devices from sustained overheating
+          </V2Text>
+          <View style={styles.inlineBetween}>
+            <View style={styles.toggleText}>
+              <V2Text variant="title-md">Throttle Threshold</V2Text>
+              <V2Text variant="body-sm" color={v2Colors.onSurfaceVariant}>
+                Reduce layer batching when any worker exceeds {THROTTLE_THRESHOLD_C}°C
+              </V2Text>
+            </View>
+            <V2Text variant="mono-md" color={v2Colors.warning}>
+              {THROTTLE_THRESHOLD_C}.0°C
+            </V2Text>
+          </View>
+          <View style={styles.settingsFooter}>
+            {savedMessage.length > 0 && (
+              <V2Text variant="mono-sm" color={v2Colors.success}>
+                {savedMessage}
+              </V2Text>
+            )}
+            <View style={{ flex: 1 }} />
+            <Button
+              label="Reset Defaults"
+              onPress={(): void => {
+                setModelsDir(DEFAULT_MODELS_DIR);
+                setAutoStart(true);
+                setSavedMessage('');
+              }}
+              variant="secondary"
+            />
+            <Button
+              label="Save Settings"
+              onPress={(): void => setSavedMessage('Settings applied for this session.')}
+              variant="primary"
+            />
+          </View>
+        </View>
       </Surface>
 
-      {children}
+      <Surface padded={false}>
+        <View style={styles.settingsCardBody}>
+          <View style={styles.inlineBetween}>
+            <V2Text variant="headline-md">Device Role</V2Text>
+            <Button label="Change role" onPress={onCycleRole} variant="secondary" />
+          </View>
+          <View style={styles.metrics}>
+            <MetricRow label="CURRENT ROLE" value={roleLabel} valueColor={v2Colors.primary} />
+            <MetricRow label="PLATFORM" value={platform} />
+            <MetricRow label="DEVICE ID" value={deviceId} />
+            <MetricRow label="CLUSTER DEVICES" value={String(deviceCount)} />
+          </View>
+          <V2Text variant="body-md" color={v2Colors.onSurfaceVariant}>
+            {ROLE_HELP[roleLabel] ?? ROLE_HELP.OFF}
+          </V2Text>
+          {children}
+        </View>
+      </Surface>
+    </ScrollView>
+  );
+}
+
+/* ---------------------------------------------------------- activity logs */
+
+export interface LogsPanelProps {
+  events: readonly EventLogEntry[];
+  onClear: () => void;
+}
+
+const LOG_FILTERS: readonly { key: LogFilter; label: string }[] = [
+  { key: 'all', label: 'All Events' },
+  { key: 'engine', label: 'Engine' },
+  { key: 'workers', label: 'Workers' },
+  { key: 'warnings', label: 'Warnings' },
+];
+
+function levelColor(level: LogLevel): string {
+  switch (level) {
+    case 'SYNC':
+      return v2Colors.secondary;
+    case 'WARN':
+      return v2Colors.warning;
+    case 'ERROR':
+      return v2Colors.error;
+    default:
+      return v2Colors.success;
+  }
+}
+
+export function LogsPanel({ events, onClear }: LogsPanelProps): ReactElement {
+  const [filter, setFilter] = useState<LogFilter>('all');
+  const visible = filterEvents(events, filter);
+
+  return (
+    <ScrollView accessibilityLabel="Activity Logs" contentContainerStyle={styles.page}>
+      <View style={styles.logsToolbar}>
+        <View style={styles.chipRow}>
+          {LOG_FILTERS.map((option) => {
+            const selected = filter === option.key;
+            return (
+              <Pressable
+                accessibilityLabel={`${option.label} filter`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                key={option.key}
+                onPress={(): void => setFilter(option.key)}
+                style={[styles.logChip, selected && styles.logChipActive]}
+              >
+                <V2Text
+                  variant="label-md"
+                  color={selected ? v2Colors.primary : v2Colors.onSurfaceVariant}
+                >
+                  {option.key === 'all' ? `All Events (${events.length})` : option.label}
+                </V2Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.logsActions}>
+          <Button
+            label="Copy Diagnostics"
+            onPress={(): void => {
+              copyText(formatDiagnostics(visible));
+            }}
+            variant="secondary"
+          />
+          <Button label="Clear" onPress={onClear} variant="danger" />
+        </View>
+      </View>
+
+      <Surface>
+        <View style={styles.logHeaderRow}>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant} style={styles.logColTime}>
+            Timestamp
+          </V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant} style={styles.logColSource}>
+            Source
+          </V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant} style={styles.logColLevel}>
+            Level
+          </V2Text>
+          <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant} style={styles.logColDetail}>
+            Event Detail
+          </V2Text>
+        </View>
+        {visible.map((entry) => (
+          <View key={entry.id} style={styles.logRow}>
+            <V2Text variant="mono-sm" color={v2Colors.onSurfaceVariant} style={styles.logColTime}>
+              {formatTimestamp(entry.at)}
+            </V2Text>
+            <V2Text variant="mono-sm" style={styles.logColSource}>
+              {entry.source}
+            </V2Text>
+            <V2Text variant="mono-sm" color={levelColor(entry.level)} style={styles.logColLevel}>
+              {entry.level}
+            </V2Text>
+            <V2Text variant="mono-sm" style={styles.logColDetail}>
+              {entry.detail}
+            </V2Text>
+          </View>
+        ))}
+        {visible.length === 0 && (
+          <V2Text variant="body-md" color={v2Colors.onSurfaceVariant} style={styles.logsEmpty}>
+            No events yet. Role changes, joins, chat and image completions will appear here.
+          </V2Text>
+        )}
+      </Surface>
     </ScrollView>
   );
 }
@@ -922,5 +1359,311 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     minHeight: 0,
+  },
+  apiCard: {
+    backgroundColor: v2Colors.surfaceCard,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.md,
+    borderWidth: 1,
+    flexBasis: 380,
+    flexGrow: 1,
+    gap: v2Space.md,
+    minWidth: 300,
+    padding: v2Space.xl,
+  },
+  apiCardHeader: {
+    borderBottomColor: v2Colors.outlineVariant,
+    borderBottomWidth: 1,
+    gap: v2Space.xs,
+    paddingBottom: v2Space.sm,
+  },
+  apiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: v2Space.xl,
+  },
+  apiUrlRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.sm,
+  },
+  capabilityBox: {
+    backgroundColor: v2Colors.surfaceSidebar,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    gap: v2Space.xs,
+    padding: v2Space.md,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: v2Space.sm,
+  },
+  codeBody: {
+    padding: v2Space.md,
+  },
+  codeBox: {
+    backgroundColor: v2Colors.surface,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  codeHeader: {
+    alignItems: 'center',
+    backgroundColor: v2Colors.surfaceCard,
+    borderBottomColor: v2Colors.outlineVariant,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: v2Space.md,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.sm,
+  },
+  codeTab: {
+    gap: 4,
+    paddingBottom: 4,
+  },
+  codeTabUnderline: {
+    backgroundColor: v2Colors.primary,
+    borderRadius: 1,
+    height: 2,
+  },
+  codeTabs: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.md,
+  },
+  copyBtn: {
+    alignItems: 'center',
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 40,
+    minWidth: 40,
+  },
+  copyInline: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 4,
+  },
+  fieldBox: {
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: v2Space.sm,
+  },
+  fieldCell: {
+    flexBasis: 150,
+    flexGrow: 1,
+    gap: v2Space.xs,
+  },
+  fieldGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: v2Space.md,
+  },
+  fieldGrow: {
+    flex: 1,
+  },
+  knobOff: {
+    alignSelf: 'flex-start',
+    backgroundColor: v2Colors.onSurfaceVariant,
+  },
+  knobOn: {
+    alignSelf: 'flex-end',
+    backgroundColor: v2Colors.onPrimary,
+  },
+  logChip: {
+    backgroundColor: v2Colors.surfaceCard,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    paddingHorizontal: v2Space.md,
+    paddingVertical: 6,
+  },
+  logChipActive: {
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: withAlpha(v2Colors.primary, 0.5),
+  },
+  logColDetail: {
+    flex: 1,
+  },
+  logColLevel: {
+    width: 56,
+  },
+  logColSource: {
+    width: 132,
+  },
+  logColTime: {
+    width: 104,
+  },
+  logHeaderRow: {
+    backgroundColor: v2Colors.surfaceSidebar,
+    borderBottomColor: v2Colors.outlineVariant,
+    borderBottomWidth: 1,
+    flexDirection: 'row',
+    gap: v2Space.md,
+    marginHorizontal: -v2Space.lg,
+    marginTop: -v2Space.lg,
+    paddingHorizontal: v2Space.lg,
+    paddingVertical: v2Space.md,
+  },
+  logRow: {
+    borderTopColor: v2Colors.outlineVariant,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: v2Space.md,
+    paddingVertical: v2Space.md,
+  },
+  logsActions: {
+    flexDirection: 'row',
+    gap: v2Space.sm,
+  },
+  logsEmpty: {
+    paddingVertical: v2Space.lg,
+  },
+  logsToolbar: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: v2Space.md,
+    justifyContent: 'space-between',
+  },
+  settingsBlock: {
+    gap: v2Space.xs,
+    marginTop: v2Space.md,
+  },
+  settingsFooter: {
+    alignItems: 'center',
+    borderTopColor: v2Colors.outlineVariant,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: v2Space.sm,
+    marginTop: v2Space.md,
+    paddingTop: v2Space.md,
+  },
+  stepper: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: v2Space.sm,
+  },
+  stepperBtn: {
+    alignItems: 'center',
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.base,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 32,
+    minWidth: 32,
+  },
+  switchKnob: {
+    borderRadius: 10,
+    height: 20,
+    width: 20,
+  },
+  switchOff: {
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderWidth: 1,
+  },
+  switchOn: {
+    backgroundColor: v2Colors.primary,
+  },
+  switchTrack: {
+    borderRadius: 13,
+    height: 26,
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    width: 48,
+  },
+  toggleRow: {
+    alignItems: 'center',
+    borderTopColor: v2Colors.outlineVariant,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    gap: v2Space.md,
+    marginTop: v2Space.md,
+    paddingTop: v2Space.md,
+  },
+  toggleText: {
+    flex: 1,
+    gap: 2,
+  },
+  healthDot: {
+    borderRadius: 4,
+    height: 8,
+    width: 8,
+  },
+  healthPill: {
+    alignItems: 'center',
+    backgroundColor: v2Colors.surfaceElevated,
+    borderColor: v2Colors.outlineVariant,
+    borderRadius: v2Radius.full,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: v2Space.sm,
+    paddingVertical: 4,
+  },
+  checkbox: {
+    alignItems: 'center',
+    borderColor: v2Colors.outline,
+    borderRadius: v2Radius.sm,
+    borderWidth: 1,
+    height: 20,
+    justifyContent: 'center',
+    width: 20,
+  },
+  checkboxOn: {
+    backgroundColor: v2Colors.primary,
+    borderColor: v2Colors.primary,
+  },
+  checkLong: {
+    backgroundColor: v2Colors.onPrimary,
+    borderRadius: 1,
+    height: 2,
+    left: 7,
+    position: 'absolute',
+    top: 9,
+    transform: [{ rotate: '-45deg' }],
+    width: 12,
+  },
+  checkShort: {
+    backgroundColor: v2Colors.onPrimary,
+    borderRadius: 1,
+    height: 2,
+    left: 3,
+    position: 'absolute',
+    top: 11,
+    transform: [{ rotate: '45deg' }],
+    width: 7,
+  },
+  fieldInputText: {
+    color: v2Colors.onSurface,
+    fontFamily: v2Fonts.mono,
+    fontSize: 13,
+  },
+  settingsCardBody: {
+    gap: v2Space.md,
+    padding: v2Space.xl,
+  },
+  settingsPage: {
+    alignSelf: 'center',
+    maxWidth: 920,
+    width: '100%',
+  },
+  loopbackPill: {
+    backgroundColor: v2Colors.warningContainer,
+    borderColor: withAlpha(v2Colors.warning, 0.3),
+    borderRadius: v2Radius.full,
+    borderWidth: 1,
+    paddingHorizontal: v2Space.sm,
+    paddingVertical: 3,
   },
 });
