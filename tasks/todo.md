@@ -675,6 +675,10 @@ lines above.
   load/unload messages no longer claim dispatch without a command channel.
 - [x] Gates: typecheck PASS, lint PASS, root 313 tests, mobile Jest 88,
   desktop Jest 1.
+- [x] Merged as PR #158 (`221f3de`); CI all-pass. Mobile launch smoke on
+  the phone verified after merge: new Worker screen renders live thermal
+  gauge (37.0C IDLE), ASSIGNED/FREE single-row footer, power icon, honest
+  header tone; no fatals.
 - [ ] Remaining operator items: MSIX packaging (admin VS modify, as
   before); mobile scanner preview tap-through and phone-typed chat/image
   prompts need hands on the phone (MIUI blocks synthetic input); mobile
