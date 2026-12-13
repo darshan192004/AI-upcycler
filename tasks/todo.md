@@ -714,7 +714,8 @@ lines above.
   found by logcat: `canRetrieveWindowContent` must be `true` or
   `getRootInActiveWindow()` returns null for both. Caveat: every tapper
   update resets the accessibility master toggle (one re-enable tap).
-- [x] **Mobile GGUF file picker (branch `fix/mobile-file-picker`):**
+- [x] **Mobile GGUF file picker (merged as PR #159, `719e974`; CI
+  all-pass):**
   `@react-native-documents/picker` v12 (SAF) wired into mobile
   `ModelsScreen`: Import GGUF → pick local `.gguf` → confirm name +
   provider-reported byte size → enter layer count → `registerModel`
