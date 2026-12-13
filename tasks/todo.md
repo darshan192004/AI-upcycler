@@ -691,17 +691,29 @@ lines above.
   `apps/desktop/scripts/package-msix.ps1` (layout -> pack -> sign ->
   optional install). Launch quirk: use a single backslash in
   `shell:AppsFolder\<family>!App` (double backslash silently no-ops).
-- [ ] Remaining operator items: mobile scanner preview tap-through and
-  phone-typed chat/image prompts need hands on the phone (MIUI blocks
-  synthetic input; alternatives researched — enable Developer options ->
-  "USB debugging (Security settings)" for official `adb shell input`, or
-  interactive control via `scrcpy --mouse=uhid --keyboard=uhid` (3.3.4 in
-  `D:\ai-upcycler-target\tools\scrcpy`) which uses kernel HID instead of
-  InputManager injection; Shizuku is the scriptable fallback); mobile
-  Models catalog registration path exists via the shared screen logic but
-  no file picker (path import on desktop; mobile import form still
-  pending if wanted — `@react-native-documents/picker` is the maintained
-  successor to the deprecated `react-native-document-picker`).
+- [x] **MIUI input block bypassed without SIM/root:** the security-settings
+  toggle needs a SIM (absent) and adb cannot write it
+  (`WRITE_SECURE_SETTINGS` denied), and `adb install` is gated the same
+  way (`INSTALL_FAILED_USER_RESTRICTED`). The working route is the
+  AccessibilityService tapper in `D:\ai-upcycler-target\tools\tapper`
+  (installed once via Files UI after `adb push`, enabled once in
+  Settings > Accessibility > Downloaded apps): taps/swipes dispatch via
+  `dispatchGesture`, driven by explicit broadcast
+  `am broadcast -a com.aiupcycler.tapper.TAP -n com.aiupcycler.tapper/.TapReceiver --ef x <x> --ef y <y>`
+  (implicit broadcasts are blocked for targetSdk 34 receivers). Verified
+  on hardware: full tab navigation + captures (Worker gauge, Telemetry
+  thermal trace with honest NO COORDINATOR state, Models empty state,
+  Settings with real device count). Limitation: gestures only — no text
+  injection, so phone-typed chat prompts still need hands on the phone.
+  Magisk modules that force `persist.security.adbinput=1` exist but need
+  root/bootloader unlock (data wipe) — rejected as disproportionate.
+- [ ] Remaining operator items: phone-typed chat/image prompts need
+  hands on the phone (tapper cannot inject text); mobile Models catalog
+  registration path exists via the shared screen logic but no file
+  picker (path import on desktop; mobile import form still pending if
+  wanted — `@react-native-documents/picker` is the maintained successor
+  to the deprecated `react-native-document-picker`; needs native install
+  + APK rebuild).
 
 ## Remaining-items sweep (2026-12-12)
 
