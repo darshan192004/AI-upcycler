@@ -102,9 +102,11 @@ export default function ChatScreen({
 
       {state.status === 'complete' && elapsedMs !== null && (
         <View accessibilityLabel="Completion status" style={styles.execChip}>
-          <V2Text numberOfLines={1} style={styles.execLabel} variant="mono-sm">
-            exec: chat_completion(&quot;127.0.0.1:18080&quot;)
-          </V2Text>
+          <View style={styles.execLabel}>
+            <V2Text numberOfLines={1} variant="mono-sm">
+              exec: chat_completion(&quot;127.0.0.1:18080&quot;)
+            </V2Text>
+          </View>
           <V2Text style={styles.execStatus} variant="mono-sm" color={v2Colors.success}>
             200 OK · {elapsedMs}ms
           </V2Text>
@@ -254,6 +256,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  // (label text ellipsizes inside this wrapper; RN Text alone does not shrink)
   execStatus: {
     flexShrink: 0,
   },
