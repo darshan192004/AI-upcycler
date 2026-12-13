@@ -253,7 +253,9 @@ const styles = StyleSheet.create({
     paddingVertical: v2Space.xs,
   },
   execLabel: {
-    flex: 1,
+    flexBasis: 0,
+    flexGrow: 1,
+    flexShrink: 1,
     minWidth: 0,
   },
   // (label text ellipsizes inside this wrapper; RN Text alone does not shrink)
