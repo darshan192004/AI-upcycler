@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Button, Pill, V2Text } from './v2/surfaces';
 import { v2Colors, v2Fonts, v2Radius, v2Space, withAlpha } from './v2/tokens';
 
@@ -41,6 +41,7 @@ export default function ChatScreen({
   onStop,
   title = 'Cluster chat',
 }: ChatScreenProps): ReactElement {
+  const windowWidth = useWindowDimensions().width;
   const [prompt, setPrompt] = useState<string>('');
   const [lastPrompt, setLastPrompt] = useState<string>('');
   const [promptTime, setPromptTime] = useState<string>('');
@@ -104,7 +105,12 @@ export default function ChatScreen({
         <View accessibilityLabel="Completion status" style={styles.execChip}>
           <View style={styles.execLabel}>
             <V2Text numberOfLines={1} variant="mono-sm">
-              exec: chat_completion(&quot;127.0.0.1:18080&quot;)
+              {/* Full label only where it fits beside the status; on phone
+                  widths the endpoint is dropped (flex shrinking of Text in
+                  a row proved unreliable on device). */}
+              {windowWidth >= 480
+                ? 'exec: chat_completion("127.0.0.1:18080")'
+                : 'exec: chat_completion'}
             </V2Text>
           </View>
           <V2Text style={styles.execStatus} variant="mono-sm" color={v2Colors.success}>
