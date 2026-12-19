@@ -732,8 +732,8 @@ lines above.
   deep worktrees) and a resolvable `hermes-compiler` for the bundle
   task (junction into the build tree's node_modules worked; the
   `react.hermesCommand` property alone was ignored by the plugin).
-- [x] **Release-build cleartext + phone chat verified (branch
-  `fix/mobile-cleartext-release`):** the RN template placeholder
+- [x] **Release-build cleartext + phone chat verified (merged as
+  PR #160, `7057221`; CI all-pass):** the RN template placeholder
   `${usesCleartextTraffic}` resolves to `false` for release, silently
   breaking all local HTTP (chat "token stream could not be read",
   LAN pairing) while debug builds worked. Fixed by hardcoding
