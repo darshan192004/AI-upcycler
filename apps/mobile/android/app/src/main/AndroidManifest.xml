@@ -2,6 +2,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Cleartext is required in release: every endpoint this app talks to is
+         local by design (llama-server/SD on 127.0.0.1 via adb reverse, and the
+         paired cluster master on a dynamic LAN address). The RN template's
+         ${usesCleartextTraffic} placeholder resolves to false for release
+         builds, which silently breaks all local HTTP (chat, pairing, images). -->
+
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
@@ -9,7 +16,7 @@
       android:roundIcon="@mipmap/ic_launcher_round"
       android:allowBackup="false"
       android:theme="@style/AppTheme"
-      android:usesCleartextTraffic="${usesCleartextTraffic}"
+      android:usesCleartextTraffic="true"
       android:supportsRtl="true">
       <activity
         android:name=".MainActivity"
